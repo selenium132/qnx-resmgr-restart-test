@@ -1,0 +1,12 @@
+echo "DEMO_BEGIN uname: $(uname -a)"
+echo "DEMO step1: start the resource manager and read /dev/qnxres from a client"
+/data/qnxres --serve &
+/data/qnxres --client
+slay -f qnxres
+echo "DEMO step2: supervisor kills the server twice and restarts it"
+/data/qnxres --supervise
+echo "DEMO step3: after the supervisor exits, the name is gone and the OS is still up"
+ls /dev/qnxres
+pidin -F "%a %N" | head -n 8
+echo DEMO_END
+shutdown

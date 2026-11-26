@@ -1,0 +1,67 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting TABRM
+# tabrm: failed to initialize command handler (50, Invalid exchange) [resmgr.c(203)]
+tabrm: resource manager initialization failed [resmgr.c(295)]
+tabrm: failed to initialize resource manager (50, Invalid exchange) [service.c(70)]
+Unable to access /dev/tpmrm0
+---> Starting fsevmgr
+---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Mounting file systems
+---> Starting Networking
+---> Starting sshd
+/usr/libexec/sshd-auth does not exist or is not executable
+---> Starting misc
+DEMO_BEGIN uname: QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+DEMO step1: start the resource manager and read /dev/qnxres from a client
+QNXRES server attached /dev/qnxres
+QNXRES hb seq=2 procs=19
+QNXRES hb seq=3 procs=19
+QNXRES hb seq=4 procs=19
+QNXRES client done
+DEMO step2: supervisor kills the server twice and restarts it
+QNXRES server attached /dev/qnxres
+QNXRES supervise start=ok
+QNXRES hb seq=2 procs=19
+QNXRES hb seq=3 procs=19
+QNXRES hb seq=4 procs=19
+QNXRES round=1 killed kill_rc=0 waitpid_rc=0
+QNXRES round=1 read_after_kill_failed=no
+QNXRES server attached /dev/qnxres
+QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
+QNXRES round=1 read_after_restart_1 seq=2
+QNXRES round=1 read_after_restart_2 seq=3 ok=yes
+QNXRES after_restart round=1 last_seq_before=4 first_seq_after=2 state_reset=yes
+QNXRES hb seq=4 procs=19
+QNXRES hb seq=5 procs=19
+QNXRES hb seq=6 procs=19
+QNXRES round=2 killed kill_rc=0 waitpid_rc=0
+QNXRES round=2 read_after_kill_failed=yes
+QNXRES server attached /dev/qnxres
+QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
+QNXRES round=2 read_after_restart_1 seq=2
+QNXRES round=2 read_after_restart_2 seq=3 ok=yes
+QNXRES after_restart round=2 last_seq_before=6 first_seq_after=2 state_reset=yes
+QNXRES supervise done
+DEMO step3: after the supervisor exits, the name is gone and the OS is still up
+ls: /dev/qnxres: No such file or directory
+     pid name              
+       1 procnto-smp-instr 
+   16386 sh                
+   16387 slogger2          
+   28676 pci-server        
+   49157 devc-ser8250      
+   57351 ksh               
+   77830 fsevmgr           
+DEMO_END
+
+# 
