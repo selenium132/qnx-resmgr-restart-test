@@ -2,6 +2,7 @@ echo "DEMO_BEGIN uname: $(uname -a)"
 echo "DEMO step1: start the resource manager and read /dev/qnxres from a client"
 /data/qnxres --serve &
 /data/qnxres --client
+/data/qnxres --seektest
 slay -f qnxres
 echo "DEMO step2: supervisor kills the server twice and restarts it"
 /data/qnxres --supervise

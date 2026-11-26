@@ -28,6 +28,12 @@ QNXRES hb seq=2 procs=19
 QNXRES hb seq=3 procs=19
 QNXRES hb seq=4 procs=19
 QNXRES client done
+QNXRES seektest offset=64 lseek=set read=0
+QNXRES seektest offset=4096 lseek=set read=0
+QNXRES seektest offset=2147483648 lseek=set read=0
+QNXRES seektest offset=4294967297 lseek=set read=0
+QNXRES seektest offset=1099511627776 lseek=set read=0
+QNXRES seektest done ok=yes
 DEMO step2: supervisor kills the server twice and restarts it
 QNXRES server attached /dev/qnxres
 QNXRES supervise start=ok

@@ -11,6 +11,8 @@ PASS needs, for each of the 2 rounds:
   4. fresh     `read_after_restart_2 ... ok=yes`  two reads after the restart, seq goes up by 1
   5. reset     `state_reset=yes`                  the new server started its own counter again
 and one closing line `QNXRES supervise done`.
+Before the supervisor runs, `qnxres --seektest` must print `QNXRES seektest done ok=yes`
+(read() after lseek() far past the end, including offsets above 2^31 and 2^32, returns 0 bytes).
 
 Exit code: 0 PASS, 1 FAIL, 2 usage or unreadable log. Python 3.8+, standard library only.
 """
@@ -45,12 +47,15 @@ def check(text: str) -> dict:
         m = re.search(rf"QNXRES inject round={r} .*attempts=(\d+)", text)
         row["attempts"] = int(m.group(1)) if m else None
         rounds.append(row)
+    seek_ok = re.search(r"QNXRES seektest done ok=yes\b", text) is not None
+    if not seek_ok:
+        issues.append("seektest missing or failed")
     done = "QNXRES supervise done" in text
     if not done:
         issues.append("no 'QNXRES supervise done' line")
     if "QNXRES supervise FAIL" in text:
         issues.append("supervisor printed FAIL")
-    return {"result": "PASS" if not issues else "FAIL", "rounds": rounds, "supervise_done": done,
+    return {"result": "PASS" if not issues else "FAIL", "rounds": rounds, "seektest_ok": seek_ok, "supervise_done": done,
             "n_errors": len(issues), "issues": issues}
 
 
@@ -71,6 +76,7 @@ def main(argv: list[str]) -> int:
         for row in r["rounds"]:
             marks = " ".join(f"{name}={'ok' if row[name] else 'MISSING'}" for name, _ in CHECKS)
             print(f"round {row['round']}: {marks} attempts={row['attempts']}")
+        print(f"seektest: {'ok' if r['seektest_ok'] else 'MISSING'}")
         print(f"supervise done: {'yes' if r['supervise_done'] else 'no'}")
         print(r["result"] + ("" if not r["issues"] else ": " + "; ".join(r["issues"])))
     return 0 if r["result"] == "PASS" else 1

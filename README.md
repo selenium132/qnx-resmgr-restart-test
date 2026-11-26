@@ -4,13 +4,15 @@ Kill a QNX 8.0 resource manager in QEMU and get a pass/fail answer on the host: 
 
 ## What it checks
 
-This restart test kills a QNX 8.0 resource manager with `SIGKILL` inside QEMU and checks on the host whether it came back. It is for developers of QNX device drivers and services, such as in automotive, robotics, and medical systems. The test verifies that a service restarts without a reboot and runs with no target hardware, for example in CI. One C program, `src/qnxres.c`, has three modes: `--serve`, `--client`, and `--supervise`. In `--supervise` mode, it starts the server with `fork` and `exec`, reads from it, and runs 2 restart rounds. On the host, `tools/qnxres_check.py` (Python 3, standard library only) reads only the serial console log. Exit code 0 means PASS, 1 means FAIL, and 2 means reading the log failed. The script requires the line `QNXRES supervise done` and 5 checks per round:
+This restart test kills a QNX 8.0 resource manager with `SIGKILL` inside QEMU and checks on the host whether it came back. It is for developers of QNX device drivers and services, such as in automotive, robotics, and medical systems. The test verifies that a service restarts without a reboot and runs with no target hardware, for example in CI. One C program, `src/qnxres.c`, has four modes: `--serve`, `--client`, `--seektest`, and `--supervise`. In `--supervise` mode, it starts the server with `fork` and `exec`, reads from it, and runs 2 restart rounds. On the host, `tools/qnxres_check.py` (Python 3, standard library only) reads only the serial console log. Exit code 0 means PASS, 1 means FAIL, and 2 means reading the log failed. The script requires the line `QNXRES supervise done`, the line `QNXRES seektest done ok=yes`, and 5 checks per round:
 
 1. kill (`kill_rc=0 waitpid_rc=0`): `--supervise` kills the server with `SIGKILL` and checks the `kill` and `waitpid` return codes.
 2. gone (`read_after_kill_failed=yes`): a read after the kill fails.
 3. back (`recovered=yes`): `--supervise` starts a new server and polls until a read works.
 4. fresh (`read_after_restart_2 ... ok=yes`): `--supervise` reads twice more from the new server, and the follow-up read succeeds.
 5. reset (`state_reset=yes`): the counter of the new server starts again.
+
+Before the rounds, `--seektest` calls `lseek` past the end of the line (offsets 64 and 4096, and offsets above 2^31 and 2^32 that would wrap if cast to `int`) and checks that `read` returns 0 bytes.
 
 ## Why QNX
 
@@ -109,6 +111,7 @@ The host check on that log returned this output.
 ```text
 round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
 round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
+seektest: ok
 supervise done: yes
 PASS
 ```
@@ -119,7 +122,7 @@ That day, `qcc` printed 0 warnings, and three boots passed the host check with `
 - TCG
 - TCG from a fresh copy of the repository with `scripts/demo.sh`
 
-`tests/test_qnxres_check.py` runs the checker on 7 logs. Two real logs (KVM and TCG) must PASS, and five copies of the KVM log with one line changed must FAIL with the right reason. All 7 pass.
+`tests/test_qnxres_check.py` runs the checker on 8 logs. Two real logs (KVM and TCG) must PASS, and six copies of the KVM log with one or two lines changed must FAIL with the right reason. All 8 pass.
 
 ## QNX APIs and files used
 
@@ -130,7 +133,7 @@ scripts/build.sh           qcc + mkqnximage
 scripts/run_qemu.sh        QEMU, 1 CPU, 512 MB, serial log
 scripts/demo.sh            build + boot + check
 tools/qnxres_check.py      host check of the serial log
-tests/                     checker tests (7 logs)
+tests/                     checker tests (8 logs)
 evidence/                  serial logs of the runs on 2026-11-26
 docs/codelab.md            tutorial
 ```
@@ -145,7 +148,7 @@ Under `--serve`, `serve()` registers `/dev/qnxres` with `resmgr_attach`, using:
 - `dispatch_block`
 - `dispatch_handler`
 
-The read handler `io_read()` replies from its own buffer with `MsgReply` and returns `_RESMGR_NOREPLY`. Each read returns one line, `QNXRES hb seq=N procs=M`, where `seq` counts reads and `procs` counts entries in `/proc`.
+The read handler `io_read()` compares the file offset as `off_t` (0 bytes outside the line), replies from its own buffer with `MsgReply` and returns `_RESMGR_NOREPLY`. Each read returns one line, `QNXRES hb seq=N procs=M`, where `seq` counts reads and `procs` counts entries in `/proc`.
 
 ### Toolchain and target
 

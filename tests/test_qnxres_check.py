@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run: python3 tests/test_qnxres_check.py  (host only, no QNX needed).
 good_*.log are real serial logs from QNX 8.0 in QEMU (KVM and TCG).
-bad_*.log are the KVM log with one line changed, each breaking one check."""
+bad_*.log are the KVM log with one or two lines changed, each breaking one check."""
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +16,7 @@ CASES = {
     "bad_name_not_gone.log": (1, "round 1: gone missing"),
     "bad_kill_failed.log": (1, "round 2: kill missing"),
     "bad_state_kept.log": (1, "round 1: reset missing"),
+    "bad_seek_leak.log": (1, "seektest missing or failed"),
 }
 fails = 0
 for name, (want_rc, want_issue) in CASES.items():

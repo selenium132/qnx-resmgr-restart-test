@@ -30,6 +30,7 @@ Save the source as `src/qnxres.c`.
  *
  *   qnxres --serve       resource manager only: resmgr_attach + iofunc + dispatch, runs until killed
  *   qnxres --client      wait until /dev/qnxres is readable, read it 3 times, print the lines
+ *   qnxres --seektest    lseek past the end (also offsets above 2^31 and 2^32) and check read() returns 0
  *   qnxres --supervise   fork+exec "--serve", read it, SIGKILL it, check that the name is gone,
  *                        restart it, count read attempts until it answers again, read twice more.
  *                        Two rounds. Prints success/failure and counts only, no timings.
@@ -85,14 +86,20 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     if (ocb->offset == 0 && seq_no < 2147483647) seq_no++;   /* no signed overflow */
     char buf[64];
     int n = snprintf(buf, sizeof buf, "QNXRES hb seq=%d procs=%d\n", seq_no, count_procs());
-    int left = n - (int)ocb->offset;
-    int nbytes = (left < 0) ? 0 : left;
-    if (nbytes > (int)msg->i.nbytes) nbytes = (int)msg->i.nbytes;
+    if (n < 0) n = 0;
+    if (n > (int)sizeof buf - 1) n = (int)sizeof buf - 1;      /* snprintf returns the untruncated length */
+
+    /* Compare the offset as off_t: a client can lseek() anywhere, and casting a large
+     * offset to int would wrap and point the reply outside buf. Outside [0, n] -> 0 bytes. */
+    off_t off = ocb->offset;
+    size_t nbytes = 0;
+    if (off >= 0 && off < (off_t)n) nbytes = (size_t)((off_t)n - off);
+    if (nbytes > (size_t)msg->i.nbytes) nbytes = (size_t)msg->i.nbytes;
 
     if (nbytes > 0) {
         /* reply from the handler's own buffer with MsgReply before buf goes out of scope */
-        ocb->offset += nbytes;
-        MsgReply(ctp->rcvid, nbytes, buf + (ocb->offset - nbytes), nbytes);
+        MsgReply(ctp->rcvid, (long)nbytes, buf + off, nbytes);
+        ocb->offset = off + (off_t)nbytes;
         return _RESMGR_NOREPLY;
     }
     _IO_SET_READ_NBYTES(ctp, 0);
@@ -160,6 +167,28 @@ static int client(void)
     return 0;
 }
 
+/* --seektest: lseek to offsets past the line (including ones that wrap when cast to int)
+ * and check that read() returns 0 bytes instead of data from outside the reply buffer. */
+static int seektest(void)
+{
+    if (wait_readable() == 0) { printf("QNXRES seektest start=fail\n"); return 1; }
+    static const off_t offs[] = { 64, 4096, (off_t)1 << 31, ((off_t)1 << 32) + 1, ((off_t)1 << 40) };
+    int bad = 0;
+    for (size_t i = 0; i < sizeof offs / sizeof offs[0]; i++) {
+        int fd = open(DEVNAME, O_RDONLY);
+        if (fd < 0) { bad++; continue; }
+        char tmp[128];
+        off_t pos = lseek(fd, offs[i], SEEK_SET);
+        ssize_t r = read(fd, tmp, sizeof tmp);
+        close(fd);
+        printf("QNXRES seektest offset=%lld lseek=%s read=%zd\n", (long long)offs[i], pos == offs[i] ? "set" : "refused", r);
+        if (r > 0) bad++;
+    }
+    printf("QNXRES seektest done ok=%s\n", bad ? "no" : "yes");
+    fflush(stdout);
+    return bad ? 1 : 0;
+}
+
 static pid_t start_server(const char *self)
 {
     pid_t pid = fork();
@@ -218,8 +247,9 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--serve") == 0) return serve();
     if (argc > 1 && strcmp(argv[1], "--client") == 0) return client();
+    if (argc > 1 && strcmp(argv[1], "--seektest") == 0) return seektest();
     if (argc > 1 && strcmp(argv[1], "--supervise") == 0) return supervise(argv[0]);
-    fprintf(stderr, "usage: %s --serve | --client | --supervise\n", argv[0]);
+    fprintf(stderr, "usage: %s --serve | --client | --seektest | --supervise\n", argv[0]);
     return 2;
 }
 ```
@@ -235,7 +265,7 @@ int main(int argc, char **argv)
 
 ### Read handler with MsgReply
 
-`io_read` calls `iofunc_read_verify`, builds one line (`QNXRES hb seq=N procs=M`) in the local buffer `buf`, sends it with `MsgReply`, and returns `_RESMGR_NOREPLY`. If the handler pointed the reply at `buf` with `SETIOV` and returned, the local buffer would be gone after the return; `MsgReply` delivers the line before `buf` goes out of scope.
+`io_read` calls `iofunc_read_verify`, builds one line (`QNXRES hb seq=N procs=M`) in the local buffer `buf`, sends it with `MsgReply`, and returns `_RESMGR_NOREPLY`. It compares the file offset as `off_t`: a client can `lseek` anywhere, and an offset cast to `int` would wrap and point the reply outside `buf`. Outside the line, `io_read` returns 0 bytes. If the handler pointed the reply at `buf` with `SETIOV` and returned, the local buffer would be gone after the return; `MsgReply` delivers the line before `buf` goes out of scope.
 
 ### Separate client process
 
@@ -280,6 +310,7 @@ echo "DEMO_BEGIN uname: $(uname -a)"
 echo "DEMO step1: start the resource manager and read /dev/qnxres from a client"
 /data/qnxres --serve &
 /data/qnxres --client
+/data/qnxres --seektest
 slay -f qnxres
 echo "DEMO step2: supervisor kills the server twice and restarts it"
 /data/qnxres --supervise
@@ -318,6 +349,12 @@ QNXRES hb seq=2 procs=19
 QNXRES hb seq=3 procs=19
 QNXRES hb seq=4 procs=19
 QNXRES client done
+QNXRES seektest offset=64 lseek=set read=0
+QNXRES seektest offset=4096 lseek=set read=0
+QNXRES seektest offset=2147483648 lseek=set read=0
+QNXRES seektest offset=4294967297 lseek=set read=0
+QNXRES seektest offset=1099511627776 lseek=set read=0
+QNXRES seektest done ok=yes
 DEMO step2: supervisor kills the server twice and restarts it
 QNXRES server attached /dev/qnxres
 QNXRES supervise start=ok
@@ -355,7 +392,7 @@ ls: /dev/qnxres: No such file or directory
 DEMO_END
 ```
 
-1. In `step1`, confirm that `/dev/qnxres` attaches and `seq` advances.
+1. In `step1`, confirm that `/dev/qnxres` attaches and `seq` advances, and that every `seektest` line shows `read=0`.
 2. Check both rounds in `step2` for `kill_rc=0`, `waitpid_rc=0`, and `read_after_kill_failed=yes`. Once the server reattaches, verify `restarted=yes`, `recovered=yes`, and `state_reset=yes` as `seq` resets.
 3. Look at `step3` after the last kill: `ls /dev/qnxres` prints `No such file or directory`, while `pidin` still lists `procnto-smp-instr` and the other processes.
 
@@ -367,6 +404,7 @@ Run `qnxres_check.py` on the serial log.
 $ python3 tools/qnxres_check.py build/serial.log
 round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
 round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
+seektest: ok
 supervise done: yes
 PASS
 ```

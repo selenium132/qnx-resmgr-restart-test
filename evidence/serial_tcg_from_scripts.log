@@ -24,6 +24,12 @@ QNXRES hb seq=2 procs=20
 QNXRES hb seq=3 procs=19
 QNXRES hb seq=4 procs=19
 QNXRES client done
+QNXRES seektest offset=64 lseek=set read=0
+QNXRES seektest offset=4096 lseek=set read=0
+QNXRES seektest offset=2147483648 lseek=set read=0
+QNXRES seektest offset=4294967297 lseek=set read=0
+QNXRES seektest offset=1099511627776 lseek=set read=0
+QNXRES seektest done ok=yes
 DEMO step2: supervisor kills the server twice and restarts it
 QNXRES server attached /dev/qnxres
 QNXRES supervise start=ok
@@ -43,7 +49,7 @@ QNXRES hb seq=6 procs=19
 QNXRES round=2 killed kill_rc=0 waitpid_rc=0
 QNXRES round=2 read_after_kill_failed=yes
 QNXRES server attached /dev/qnxres
-QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=3
+QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
 QNXRES round=2 read_after_restart_1 seq=2
 QNXRES round=2 read_after_restart_2 seq=3 ok=yes
 QNXRES after_restart round=2 last_seq_before=6 first_seq_after=2 state_reset=yes
