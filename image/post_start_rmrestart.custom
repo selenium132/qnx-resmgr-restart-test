@@ -1,0 +1,19 @@
+echo RMR_DEMO_BEGIN
+uname -a
+echo "RMR case1: rmrestart launches qnxres --serve itself, 3 rounds"
+/data/rmrestart -n 3 /dev/qnxres /data/qnxres --serve
+slay -f qnxres
+echo "RMR case2: qnxres_timeout (delayed replies and a pulse timer), 2 rounds"
+/data/rmrestart -n 2 /dev/qnxres /data/qnxres_timeout
+slay -f qnxres_timeout
+echo "RMR case3: server started by the boot script, restarted by a launcher that backgrounds it and exits, 2 rounds"
+/data/qnxres --serve &
+sleep 1
+/data/rmrestart -n 2 /dev/qnxres sh -c "/data/qnxres --serve &"
+echo "RMR launcher check: qnxres processes: $(pidin -F '%N' | grep -c qnxres)"
+slay -f qnxres
+echo "RMR case4: negative control, a command that never registers the path"
+/data/rmrestart -n 1 /dev/rmr_never sleep 30 || echo "RMR negative rc=$?"
+echo "RMR after: procnto running: $(pidin -F '%N' | grep -c procnto)"
+echo RMR_DEMO_END
+shutdown

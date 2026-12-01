@@ -1,0 +1,32 @@
+echo QRT_BEGIN
+/data/qnxres_timeout > /tmp/srv.log 2>&1 &
+sleep 2
+ls /dev/qnxres
+cat /dev/qnxres > /tmp/r1 2>/dev/null &
+P1=$!
+sleep 1
+cat /dev/qnxres > /tmp/r2 2>/dev/null &
+P2=$!
+sleep 1
+cat /dev/qnxres > /tmp/r3 2>/dev/null &
+P3=$!
+sleep 1
+echo "QRT blocked: three readers waiting"
+kill -9 $P2
+echo "QRT killed reader2 rc=$?"
+sleep 1
+echo tick > /dev/qnxres
+echo "QRT tick1 rc=$?"
+sleep 1
+echo "QRT reader1 got: [$(cat /tmp/r1)]"
+( sleep 20; kill -9 $P3 2>/dev/null && echo "QRT WATCHDOG killed reader3" ) &
+wait $P3
+echo "QRT reader3 exit=$? got: [$(cat /tmp/r3)]"
+echo "QRT pulse lines: $(grep -c 'QRT pulse' /tmp/srv.log) file=$(grep -c 'QRT pulse' /tmp/qnxres_pulse)"
+tail -n 12 /tmp/srv.log
+echo "QRT reader2 got: [$(cat /tmp/r2)]"
+ls /dev/qnxres
+pidin -F "%a %N" | grep qnxres_timeout
+echo QRT_END
+echo QNXRES3_RUN_END
+shutdown

@@ -1,0 +1,38 @@
+RMR_DEMO_BEGIN
+QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+RMR case1: rmrestart launches qnxres --serve itself, 3 rounds
+QNXRES server attached /dev/qnxres
+RMR begin path=/dev/qnxres rounds=3 start=launched polls=2
+QNXRES server attached /dev/qnxres
+RMR round=1 path=/dev/qnxres owner=294931 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=303123 open=ok
+QNXRES server attached /dev/qnxres
+RMR round=2 path=/dev/qnxres owner=303123 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=311315 open=ok
+QNXRES server attached /dev/qnxres
+RMR round=3 path=/dev/qnxres owner=311315 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=319507 open=ok
+RMR done path=/dev/qnxres rounds=3 result=PASS
+RMR case2: qnxres_timeout (delayed replies and a pulse timer), 2 rounds
+QRT timer code=0
+QNXRES timeout attached /dev/qnxres
+RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
+QRT timer code=0
+QNXRES timeout attached /dev/qnxres
+RMR round=1 path=/dev/qnxres owner=344083 kill_rc=0 dead=yes gone=yes back=yes back_polls=3 new_owner=352275 open=ok
+QRT timer code=0
+QNXRES timeout attached /dev/qnxres
+RMR round=2 path=/dev/qnxres owner=352275 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=360467 open=ok
+RMR done path=/dev/qnxres rounds=2 result=PASS
+RMR case3: server started by the boot script, restarted by a launcher that backgrounds it and exits, 2 rounds
+QNXRES server attached /dev/qnxres
+RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
+QNXRES server attached /dev/qnxres
+RMR round=1 path=/dev/qnxres owner=380946 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=462868 open=ok
+QNXRES server attached /dev/qnxres
+RMR round=2 path=/dev/qnxres owner=462868 kill_rc=0 dead=yes gone=no back=yes back_polls=2 new_owner=479252 open=ok
+RMR done path=/dev/qnxres rounds=2 result=PASS
+RMR launcher check: qnxres processes: 1
+RMR case4: negative control, a command that never registers the path
+RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
+RMR done path=/dev/rmr_never rounds=0 result=FAIL
+RMR negative rc=1
+RMR after: procnto running: 1
+RMR_DEMO_END

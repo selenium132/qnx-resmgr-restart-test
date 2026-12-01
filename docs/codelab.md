@@ -12,6 +12,8 @@ One C file of about 200 lines contains a QNX 8.0 resource manager serving `/dev/
 
 On the host, `tools/qnxres_check.py` reads `serial.log`. It prints one line per round with `kill`, `gone`, `back`, `fresh`, and `reset`, followed by `PASS` (exit code 0) or `FAIL` (exit code 1).
 
+Sections 5 and 6 add a resource manager that answers reads later. Section 7 runs the same kill-and-restart test on any resource manager, including one that it did not start.
+
 ## Before you start
 
 - An x86_64 Linux host; the build and test ran on Ubuntu 22.04 under WSL2
@@ -422,14 +424,76 @@ After the round lines, the script prints `PASS` (exit code `0`) or `FAIL` (exit 
 ### Run all steps at once
 
 ```sh
-scripts/demo.sh kvm     # build + boot + check in one command
+scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 ```
 
-## 5. Use it for your own resource manager
+## 5. Delayed replies
 
-Change `DEVNAME` and the read handler in `src/qnxres.c`; keep `supervise()` and the host check.
+`src/qnxres_timeout.c` is a second resource manager. A `read` is not answered at once: the handler queues the client and returns `_RESMGR_NOREPLY`. `write("tick")` replies to the oldest queued client only.
 
-This test has not been tried with another resource manager.
+```sh
+scripts/demo.sh tcg timeout   # builds all three programs, boots the timeout image, runs tools/qnxres_timeout_check.py
+```
+
+`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The log `evidence/serial_timeout_tcg.log` shows:
+
+```text
+QRT blocked: three readers waiting
+QRT tick1 rc=0
+QRT reader1 got: [QNXRES tick seq=1]
+```
+
+The timer is a pulse: `pulse_attach` with `MSG_FLAG_ALLOC_PULSE`, then `timer_create` with `SIGEV_PULSE_INIT` using the code that `pulse_attach` returned. The log has 9 `QRT pulse` lines. An earlier build that passed a fixed code had 0.
+
+The third reader ended with `exit=1 got: []`.
+
+## 6. A client that is killed while waiting
+
+In the same run, the second reader is stopped with `kill -9` while it waits. `kill` returns 0 and the reader's output is empty (`QRT reader2 got: []`). The server handles `_IO_UNBLOCK` in `io_unblock`, drops that client and replies with `MsgError(EINTR)`.
+
+The `waiting` count in the pulse lines shows it: 3 at `ticks=5`, 2 from `ticks=6` on. `pidin` still lists `qnxres_timeout`, and the check script prints `"n_errors": 0`.
+
+## 7. Test any resource manager with rmrestart
+
+`supervise()` in `src/qnxres.c` knows its own server: it started it, so it has the pid. To test a driver you did not start, for example one the system launched at boot, you first need the process behind a path. On QNX every open path is a connection to a server channel, and the kernel can tell you who owns it:
+
+```c
+int fd = open(path, O_RDONLY | O_NONBLOCK);
+struct _server_info info;
+if (ConnectServerInfo(0, fd, &info) == fd)
+    pid = info.pid;          /* the process that serves path */
+close(fd);
+```
+
+`src/rmrestart.c` is built around this call. `rmrestart [-n ROUNDS] PATH CMD [ARGS...]` finds the server of `PATH`, kills it with `SIGKILL`, waits until the pid is gone, checks that `stat(PATH)` fails with `ENOENT`, runs `CMD`, waits until `PATH` is back, and checks that a different pid serves it now. If `CMD` forks into the background, the launcher is reaped and the new server is still found through the path.
+
+Build it with the other programs and boot the image that runs `image/post_start_rmrestart.custom`:
+
+```sh
+scripts/demo.sh kvm rmrestart
+```
+
+The boot script runs `rmrestart` on the two resource managers from this codelab, then on a server it did not start: the boot script starts `qnxres --serve` in the background, and `rmrestart` restarts it with a launcher that puts the new server in the background and exits, as many drivers do. The first line says `start=adopted`:
+
+```text
+RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
+RMR round=1 path=/dev/qnxres owner=380946 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=462868 open=ok
+RMR round=2 path=/dev/qnxres owner=462868 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=479252 open=ok
+RMR done path=/dev/qnxres rounds=2 result=PASS
+RMR launcher check: qnxres processes: 1
+RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
+RMR done path=/dev/rmr_never rounds=0 result=FAIL
+```
+
+The last two lines are a negative control: `sleep 30` never registers `/dev/rmr_never`, so the run must fail.
+
+On the host, name the path that must pass and the one that must fail:
+
+```sh
+python3 tools/rmrestart_check.py build/serial.log --need /dev/qnxres --expect-fail /dev/rmr_never
+```
+
+The full log of this run is `evidence/serial_rmrestart_kvm.log`. To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
 
 ## Troubleshooting
 
