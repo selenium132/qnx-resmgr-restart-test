@@ -86,7 +86,6 @@ static int timer_pulse(message_context_t *ctp, int code, unsigned flags, void *h
     ticks++;
     printf("QRT pulse ticks=%u waiting=%d\n", ticks, waiting.n);
     fflush(stdout);
-    { FILE *f = fopen("/tmp/qnxres_pulse", "a"); if (f) { fprintf(f, "QRT pulse ticks=%u\n", ticks); fclose(f); } }
     int rcvid;
     while ((rcvid = waitq9_expire_one(&waiting, ticks)) != -1)
         MsgError(rcvid, ETIMEDOUT);
