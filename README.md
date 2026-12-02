@@ -2,7 +2,7 @@
 
 Restart tests for QNX 8.0 resource managers. Kill the process that serves a path inside QEMU, and get a pass/fail answer on the host about whether the service came back.
 
-On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. If one crashes in the field, it should come back without a reboot. This repository turns that into a test you can run in CI with no target hardware.
+On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test that runs in CI on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner.
 
 - `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
 - `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart.
@@ -11,7 +11,7 @@ On QNX, drivers and services are user processes called resource managers. Each o
 
 ## What happens
 
-You kill the process that serves a path inside a QEMU guest, and the host tells you pass or fail on whether the service came back. `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
+`rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
 
 One run of `scripts/demo.sh kvm pulse` on QNX 8.0 under QEMU/KVM printed this (`evidence/serial_pulse_kvm.log`; the leading time is the guest clock, one second resolution):
 
