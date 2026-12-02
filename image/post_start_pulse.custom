@@ -1,0 +1,12 @@
+ts() { while read l; do echo "$(date +%H:%M:%S) $l"; done; }
+echo PULSE_DEMO_BEGIN
+uname -a
+(/data/qnxmon_pulse 2>&1 | ts) &
+sleep 1
+echo "$(date +%H:%M:%S) HARNESS rmrestart_begin"
+/data/rmrestart -n 2 /dev/qnxres /data/qnxres --serve 2>&1 | ts
+echo "$(date +%H:%M:%S) HARNESS rmrestart_end"
+sleep 4
+slay -f qnxres
+echo PULSE_DEMO_END
+shutdown

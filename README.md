@@ -1,31 +1,95 @@
 # qnx-resmgr-restart-test
 
-Restart tests for QNX 8.0 resource managers: kill the process that serves a path inside QEMU, and get a pass/fail answer on the host about whether the service came back.
+Restart tests for QNX 8.0 resource managers. Kill the process that serves a path inside QEMU, and get a pass/fail answer on the host about whether the service came back.
 
-On QNX, drivers and services are user processes (resource managers) that own path names such as `/dev/ser1`. If one crashes in the field, it should come back without a reboot, and the system around it should keep running. This repository turns that into a test you can run in CI with no target hardware:
+On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. If one crashes in the field, it should come back without a reboot. This repository turns that into a test you can run in CI with no target hardware.
 
-- `src/rmrestart.c` works with any resource manager: `rmrestart PATH CMD [ARGS...]`. It asks the kernel which process serves `PATH`, kills it, checks that the name disappears, runs `CMD`, and checks that a different process serves `PATH` again. On 2026-12-01, from a fresh copy of this repository, it passed on both resource managers in this repository, including a server that the boot script started and a launcher that puts the server in the background and exits (`evidence/serial_rmrestart_kvm.log`).
-- `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart, and a seek test.
+- `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
+- `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart.
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
-- `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL), so a pipeline can gate on them.
+- `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
-## rmrestart: test any resource manager
+## What happens
+
+You kill the process that serves a path inside a QEMU guest, and the host tells you pass or fail on whether the service came back. `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
+
+One run of `scripts/demo.sh kvm pulse` on QNX 8.0 under QEMU/KVM printed this (`evidence/serial_pulse_kvm.log`; the leading time is the guest clock, one second resolution):
+
+```text
+16:14:44 RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
+16:14:45 RMR round=1 path=/dev/qnxres owner=315415 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=339991 open=ok
+16:14:45 RMR round=2 path=/dev/qnxres owner=339991 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=364567 open=ok
+16:14:45 RMR done path=/dev/qnxres rounds=2 result=PASS
+16:14:46 QNXMON hb seq=1
+16:14:48 QNXMON hb seq=2
+16:14:50 QNXMON hb seq=3
+```
+
+Each round has a new owner pid: the old server was killed and a new process registered `/dev/qnxres`. The `QNXMON hb` lines come from `qnxmon_pulse`, a timer-pulse heartbeat that runs in the same guest. In this run its first line came after the restart rounds had finished, and it does not decide the result. The log carries second-level times only, and this repository publishes no recovery-time figure.
+
+## Why this needs QNX Pulses and Resource Managers
+
+On QNX, a driver or a service is an ordinary process that owns a path name. That is a resource manager. A client that opens `/dev/qnxres` sends messages to that process, and the kernel knows which process is behind the open path. Three things follow, and the test uses all of them:
+
+- The service is gone when the name is gone. `stat` fails with `ENOENT` after the server dies, and works again when a new process registers the name. No driver-specific status call is needed.
+- The process behind a path can be found from the client side. `ConnectServerInfo()` returns its pid, so `rmrestart` can kill a server that it did not start.
+- Time and events arrive as pulses on the same channel as client messages. `qnxres_timeout` uses a timer pulse to fail waiting clients, and `qnxmon_pulse` uses one to drive its heartbeat.
+
+## QNX mechanisms used
+
+Five QNX mechanisms carry the test.
+
+| Mechanism | Where | What the test uses it for |
+|---|---|---|
+| Resource manager framework (`resmgr_attach`, `iofunc_*`, `dispatch_*`) | `qnxres.c`, `qnxres_timeout.c` | The server is an ordinary process that registers a path. `open`, `read` and `write` on that path arrive in the server as messages. |
+| Message passing (`MsgReply`, `_RESMGR_NOREPLY`) | `qnxres.c`, `qnxres_timeout.c` | A read can be answered later, from another event. `qnxres_timeout` holds the reply until a `write` of `tick` arrives. |
+| Pulses and timers (`pulse_attach`, `timer_create`) | `qnxres_timeout.c` | A timer delivers a pulse to the server's channel, handled by the same dispatch loop as client messages. |
+| Client unblock (`io_unblock`) | `qnxres_timeout.c` | A client killed while waiting for a reply is dropped from the wait queue and gets `EINTR`. |
+| Server lookup (`ConnectServerInfo`) | `rmrestart.c` | An open path is a connection to a server channel. The kernel names the process behind it, so `rmrestart` needs no help from the driver. |
+
+Because the path name space is owned by processes, "the service is gone" and "the service is back" can be read with `stat`: the name disappears when the server dies and returns when a new process registers it.
+
+## Reproduce
+
+Nothing needs target hardware.
+
+Requirements:
+
+- An x86_64 Linux host, or Windows with WSL2 (the scripts are bash); QNX SDP does not run on macOS
+- QNX SDP 8.0, available with a free non-commercial license from myQNX
+- QEMU and Python 3
+
+Reference environment: QEMU 6.2.0 on Ubuntu 22.04 under WSL2, with 1 CPU and 512 MB for the guest.
+
+```sh
+source <SDP 8.0>/qnxsdp-env.sh      # qcc and mkqnximage on PATH
+scripts/demo.sh kvm rmrestart       # build, boot, check
+echo $?                             # 0 = PASS
+```
+
+Use `tcg` instead of `kvm` if the host has no hardware virtualization. `scripts/run_qemu.sh` stops QEMU after 420 seconds if the guest has not finished.
+
+The script builds four programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) and `scripts/demo.sh kvm pulse` (the run shown above).
+
+Check without QNX: `python3 tests/test_rmrestart_check.py` and `python3 tests/test_qnxres_check.py` need only Python. One real KVM log must pass and the edited copies must fail.
+
+## Fault injection and recovery: rmrestart
 
 ```sh
 rmrestart [-n ROUNDS] PATH CMD [ARGS...]      # default: 2 rounds
 ```
 
-Each round:
+Each round injects one fault (the server is killed) and checks the recovery:
 
-1. open `PATH` and call `ConnectServerInfo()` on the connection. The kernel reports the pid of the process that owns the channel behind the path. This finds the server even when `CMD` forks into the background, and also when the system started the server at boot (the line then says `start=adopted`).
+1. open `PATH` and call `ConnectServerInfo()`. The kernel reports the pid that owns the channel behind the path. This finds the server even when `CMD` forks into the background, and when the system started the server at boot (the line then says `start=adopted`).
 2. `SIGKILL` that pid and wait until it is gone (`kill(pid, 0)` fails with `ESRCH`).
 3. check that `PATH` is gone (`stat` fails with `ENOENT`).
 4. run `CMD` again and poll until `PATH` is back.
 5. check that a different pid now serves `PATH`.
 
-Waits are polls of 50 ms, up to 200; the output counts polls and prints no timings. The server is left running after the last round. Exit code 0 means PASS, 1 FAIL, 2 bad usage.
+Waits are polls of 50 ms, up to 200. The output counts polls and prints no timings. `polls=-1` means the path never appeared. Exit code 0 means PASS, 1 FAIL, 2 bad usage.
 
-`image/post_start_rmrestart.custom` runs it three ways and adds one negative control:
+`image/post_start_rmrestart.custom` runs it on four cases and adds one negative control that must fail:
 
 ```sh
 /data/rmrestart -n 3 /dev/qnxres /data/qnxres --serve        # rmrestart starts the server itself
@@ -35,7 +99,7 @@ Waits are polls of 50 ms, up to 200; the output counts polls and prints no timin
 /data/rmrestart -n 1 /dev/rmr_never sleep 30                  # negative control: must FAIL
 ```
 
-From the 2026-12-01 KVM run of `scripts/demo.sh kvm rmrestart` (`evidence/serial_rmrestart_kvm.log`), the third case and the negative control:
+The serial log of the third case and the negative control (`evidence/serial_rmrestart_kvm.log`, run on 2026-12-01 from a fresh copy of this repository):
 
 ```text
 RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
@@ -47,7 +111,7 @@ RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
 RMR done path=/dev/rmr_never rounds=0 result=FAIL
 ```
 
-The server was not a child of `rmrestart` in either round, and only one `qnxres` was left running. The host check:
+The owner pid changes every round, and only one `qnxres` is left running. The host check:
 
 ```text
 $ python3 tools/rmrestart_check.py evidence/serial_rmrestart_kvm.log --need /dev/qnxres --expect-fail /dev/rmr_never
@@ -58,178 +122,33 @@ $ python3 tools/rmrestart_check.py evidence/serial_rmrestart_kvm.log --need /dev
 PASS
 ```
 
-To test your own driver, add one line to the boot script of your QEMU image, for example `/data/rmrestart -n 3 /dev/mydev /data/mydriver -o opt` (copy the command line from `pidin -F '%A'` if the system starts it), and run `tools/rmrestart_check.py --need /dev/mydev` on the serial log in your pipeline.
+To test your own driver, add one line to the boot script of your QEMU image, for example `/data/rmrestart -n 3 /dev/mydev /data/mydriver -o opt` (copy the command line from `pidin -F '%A'` if the system starts it). Then run `tools/rmrestart_check.py --need /dev/mydev` on the serial log in your pipeline.
 
 ## qnxres: the reference resource manager and supervisor
 
-`rmrestart` only sees names and processes. `src/qnxres.c` goes one step further for a resource manager whose reads you know: it also checks the data before and after each restart. It has four modes: `--serve`, `--client`, `--seektest`, and `--supervise`. In `--supervise` mode, it starts the server with `fork` and `exec`, reads from it, and runs 2 restart rounds. On the host, `tools/qnxres_check.py` (Python 3, standard library only) reads only the serial console log. Exit code 0 means PASS, 1 means FAIL, and 2 means reading the log failed. The script requires the line `QNXRES supervise done`, the line `QNXRES seektest done ok=yes`, and 5 checks per round:
-
-1. kill (`kill_rc=0 waitpid_rc=0`): `--supervise` kills the server with `SIGKILL` and checks the `kill` and `waitpid` return codes.
-2. gone (`read_after_kill_failed=yes`): a read after the kill fails.
-3. back (`recovered=yes`): `--supervise` starts a new server and polls until a read works.
-4. fresh (`read_after_restart_2 ... ok=yes`): `--supervise` reads twice more from the new server, and the follow-up read succeeds.
-5. reset (`state_reset=yes`): the counter of the new server starts again.
+`rmrestart` only sees names and processes. `src/qnxres.c` also checks the data before and after each restart. It has four modes: `--serve`, `--client`, `--seektest`, and `--supervise`. In `--supervise` mode it starts the server with `fork` and `exec`, reads from it, and runs 2 restart rounds. `tools/qnxres_check.py` requires the line `QNXRES supervise done`, the line `QNXRES seektest done ok=yes`, and 5 checks per round: kill, gone, back, fresh, and reset (the counter of the new server starts again).
 
 Before the rounds, `--seektest` calls `lseek` past the end of the line (offsets 64 and 4096, and offsets above 2^31 and 2^32 that would wrap if cast to `int`) and checks that `read` returns 0 bytes.
 
-## Why QNX
+Opening `/dev/qnxres` from the process that called `resmgr_attach` failed with `ENOENT`, so server and client run as separate processes.
 
-This test only makes sense because QNX runs drivers and services as user processes called resource managers. A resource manager owns a path name. When the process dies, the path disappears, and a new process registers it again. The microkernel and the other processes keep running. In a monolithic kernel, most drivers are part of the kernel and cannot be killed and restarted on their own.
-
-`rmrestart` relies on two QNX properties: the path name space is owned by processes (so "gone" and "back" can be read from `stat`), and every open path is a message-passing connection to a server channel (so `ConnectServerInfo()` names the server process without any help from the driver).
-
-After the supervisor exits, `ls /dev/qnxres` prints `No such file or directory`, and `pidin` still lists `procnto-smp-instr`, `slogger2`, `pci-server` and `devc-ser8250`.
-
-Opening `/dev/qnxres` from the process that called `resmgr_attach` failed with `ENOENT`, so server and client run as separate processes: `--client` waits until `/dev/qnxres` can be read, then reads it 3 times.
-
-## Run it
-
-### Requirements
-
-- An x86_64 Linux host, or Windows with WSL2 (the scripts are bash); QNX SDP does not run on macOS
-- QNX SDP 8.0, available with a free non-commercial license from myQNX
-- QEMU
-- Python 3
-
-Reference environment: QEMU 6.2.0 on Ubuntu 22.04 under WSL2, with 1 CPU and 512 MB for the guest.
-
-### One command
-
-Replace the SDP 8.0 placeholder in the first line with your install path. The first argument is `kvm` or `tcg` (no hardware virtualization); the second picks the demo.
-
-```sh
-source <SDP 8.0>/qnxsdp-env.sh      # qcc and mkqnximage on PATH
-scripts/demo.sh kvm rmrestart       # rmrestart on 5 targets + negative control
-scripts/demo.sh kvm                 # qnxres supervisor (default demo "restart")
-scripts/demo.sh tcg timeout         # qnxres_timeout: delayed replies, killed waiting client
-```
-
-Each run builds all three programs, boots QEMU, and runs the matching host check on `build/serial.log`.
-
-### Separate steps
-
-With the SDP environment active in your shell, run these three commands in order.
-
-```sh
-scripts/build.sh build restart      # qcc + mkqnximage -> build/img/output/disk-qemu.vmdk
-scripts/run_qemu.sh kvm             # boot; serial console on the terminal and in build/serial.log
-python3 tools/qnxres_check.py build/serial.log   # PASS -> exit 0, FAIL -> exit 1
-```
-
-### Log checker tests
-
-```sh
-python3 tests/test_qnxres_check.py     # host only, no QNX needed: 8 logs
-python3 tests/test_rmrestart_check.py  # 6 logs: one real KVM log must PASS, five edited copies must FAIL
-```
-
-## What a run looks like
-
-A 2026-11-26 run produced this serial log; the supervisor prints one line per step and no timings.
+## Files
 
 ```text
-DEMO step2: supervisor kills the server twice and restarts it
-QNXRES server attached /dev/qnxres
-QNXRES supervise start=ok
-QNXRES hb seq=2 procs=19
-QNXRES hb seq=3 procs=19
-QNXRES hb seq=4 procs=19
-QNXRES round=1 killed kill_rc=0 waitpid_rc=0
-QNXRES round=1 read_after_kill_failed=yes
-QNXRES server attached /dev/qnxres
-QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
-QNXRES round=1 read_after_restart_1 seq=2
-QNXRES round=1 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=1 last_seq_before=4 first_seq_after=2 state_reset=yes
-QNXRES hb seq=4 procs=19
-QNXRES hb seq=5 procs=19
-QNXRES hb seq=6 procs=19
-QNXRES round=2 killed kill_rc=0 waitpid_rc=0
-QNXRES round=2 read_after_kill_failed=yes
-QNXRES server attached /dev/qnxres
-QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
-QNXRES round=2 read_after_restart_1 seq=2
-QNXRES round=2 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=2 last_seq_before=6 first_seq_after=2 state_reset=yes
-QNXRES supervise done
-DEMO step3: after the supervisor exits, the name is gone and the OS is still up
-ls: /dev/qnxres: No such file or directory
-     pid name              
-       1 procnto-smp-instr 
-   16386 sh                
-   16387 slogger2          
-   28676 pci-server        
-   49157 devc-ser8250      
-   57351 ksh               
-   77830 fsevmgr           
-DEMO_END
-```
-
-The host check on that log returned this output.
-
-```text
-round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
-round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
-seektest: ok
-supervise done: yes
-PASS
-```
-
-That day, `qcc` printed 0 warnings, and three boots passed the host check with `recovered=yes` in both rounds:
-
-- KVM
-- TCG
-- TCG from a fresh copy of the repository with `scripts/demo.sh`
-
-`tests/test_qnxres_check.py` runs the checker on 8 logs. Two real logs (KVM and TCG) must PASS, and six copies of the KVM log with one or two lines changed must FAIL with the right reason. All 8 pass.
-
-## QNX APIs and files used
-
-```text
-src/rmrestart.c                   restart test for any resource manager (runs on QNX)
-src/qnxres.c                      reference resource manager, client, supervisor (runs on QNX)
+src/rmrestart.c                   restart test for any resource manager
+src/qnxres.c                      reference resource manager, client, supervisor
 src/qnxres_timeout.c              second resource manager: delayed replies, a pulse timer, a killed waiting client
 src/qnxres_waitq.h                wait queue used by qnxres_timeout.c
-image/post_start*.custom          boot scripts for the three demos (restart, timeout, rmrestart)
-scripts/build.sh                  qcc for the three programs + mkqnximage
-scripts/run_qemu.sh               QEMU, 1 CPU, 512 MB, serial log
-scripts/demo.sh                   build + boot + check
-tools/rmrestart_check.py          host check for rmrestart
-tools/qnxres_check.py             host check for the qnxres supervisor
-tools/qnxres_timeout_check.py     host check for the qnxres_timeout demo
+src/qnxmon_pulse.c                heartbeat driven by a timer pulse (ChannelCreate, ConnectAttach, SIGEV_PULSE_INIT, MsgReceive)
+image/post_start*.custom          boot scripts for the four demos
+scripts/                          build.sh, run_qemu.sh, demo.sh
+tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py
 tests/                            checker tests (14 logs)
-evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG, both run with scripts/demo.sh from a fresh copy)
+evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM)
 docs/codelab.md                   tutorial
 ```
 
-### src/rmrestart.c
-
-`server_pid()` opens the path (`O_NONBLOCK`, read and then write) and calls `ConnectServerInfo(0, fd, &info)` from `<sys/neutrino.h>`; `info.pid` is the server. The rest is POSIX: `fork`/`execvp`, `kill`, `waitpid(-1, ..., WNOHANG)` to reap launchers that daemonize, `stat`.
-
-### src/qnxres.c
-
-Under `--serve`, `serve()` registers `/dev/qnxres` with `resmgr_attach`, using:
-
-- `iofunc_func_init`
-- `iofunc_attr_init`
-- `dispatch_create`
-- `dispatch_block`
-- `dispatch_handler`
-
-The read handler `io_read()` compares the file offset as `off_t` (0 bytes outside the line), replies from its own buffer with `MsgReply` and returns `_RESMGR_NOREPLY`. Each read returns one line, `QNXRES hb seq=N procs=M`, where `seq` counts reads and `procs` counts entries in `/proc`.
-
-### Toolchain and target
-
-- QNX SDP 8.0
-- `qcc -Vgcc_ntox86_64 -Wall -Wextra`
-- `mkqnximage --type=qemu --arch=x86_64`
-- QEMU 6.2.0 on Ubuntu 22.04 under WSL2
-
-The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a` (`evidence/serial_kvm.log`, line `DEMO_BEGIN`).
-
-### src/qnxres_timeout.c
-
-Here a `read` is queued and answered later, by a `write` of `tick`. The server replies to the oldest live client only. A client killed while it waits is dropped in `io_unblock` and gets `EINTR`. A timer delivers a pulse (`pulse_attach` with `MSG_FLAG_ALLOC_PULSE`, then `timer_create`). The 2026-11-29 KVM run shows reader 1 getting `seq=1`, the killed reader 2 and the third reader getting nothing, and `tools/qnxres_timeout_check.py` printing `n_errors: 0` (`evidence/serial_timeout_kvm.log`; codelab sections 5 and 6).
+Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all four programs, 2026-12-03), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.
 
 ## Limits and licence
 
@@ -238,6 +157,7 @@ Not checked:
 - Real hardware (QEMU only)
 - More than 3 rounds
 - Services that ship with QNX (no results for them are published here; run `rmrestart` on them in your own image)
+- Whether the heartbeat in `qnxmon_pulse` notices a kill. It prints a heartbeat per pulse and one line per process; the evidence log keeps only the heartbeat lines, because the per-process lines list services shipped with QNX
 - Open clients during an `rmrestart` kill (only `qnxres_timeout` tests a client killed while it waits)
 - Resource managers that serve several paths: `rmrestart` checks one path per run
 

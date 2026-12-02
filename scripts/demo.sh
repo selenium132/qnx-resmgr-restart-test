@@ -1,5 +1,5 @@
 #!/bin/bash
-# One command: build, boot, check. Usage: scripts/demo.sh [kvm|tcg] [restart|timeout|rmrestart]
+# One command: build, boot, check. Usage: scripts/demo.sh [kvm|tcg] [restart|timeout|rmrestart|pulse]
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEMO="${2:-restart}"
@@ -8,6 +8,7 @@ DEMO="${2:-restart}"
 case "$DEMO" in
   restart)   python3 "$ROOT/tools/qnxres_check.py" "$ROOT/build/serial.log" ;;
   timeout)   python3 "$ROOT/tools/qnxres_timeout_check.py" "$ROOT/build/serial.log" ;;
+  pulse)     python3 "$ROOT/tools/rmrestart_check.py" "$ROOT/build/serial.log" --need /dev/qnxres ;;
   rmrestart) python3 "$ROOT/tools/rmrestart_check.py" "$ROOT/build/serial.log" \
                --need /dev/qnxres --expect-fail /dev/rmr_never ;;
 esac

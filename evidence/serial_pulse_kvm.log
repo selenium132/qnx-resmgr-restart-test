@@ -1,0 +1,14 @@
+PULSE_DEMO_BEGIN
+QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+16:14:44 HARNESS rmrestart_begin
+16:14:44 QNXRES server attached /dev/qnxres
+16:14:44 RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
+16:14:44 QNXRES server attached /dev/qnxres
+16:14:45 RMR round=1 path=/dev/qnxres owner=315415 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=339991 open=ok
+16:14:45 QNXRES server attached /dev/qnxres
+16:14:45 RMR round=2 path=/dev/qnxres owner=339991 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=364567 open=ok
+16:14:45 RMR done path=/dev/qnxres rounds=2 result=PASS
+16:14:46 QNXMON hb seq=1
+16:14:48 QNXMON hb seq=2
+16:14:50 QNXMON hb seq=3
+16:14:50 QNXMON done

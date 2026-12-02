@@ -435,6 +435,8 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 scripts/demo.sh tcg timeout   # builds all three programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
+The log below is from a TCG run (`evidence/serial_timeout_tcg.log`); the KVM run of the same image is `evidence/serial_timeout_kvm.log`.
+
 `image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The log `evidence/serial_timeout_tcg.log` shows:
 
 ```text
@@ -459,9 +461,11 @@ The `waiting` count in the pulse lines shows it: 3 at `ticks=5`, 2 from `ticks=6
 
 ```c
 int fd = open(path, O_RDONLY | O_NONBLOCK);
+if (fd < 0)
+    return -1;                       /* nothing serves path (errno is ENOENT) */
 struct _server_info info;
 if (ConnectServerInfo(0, fd, &info) == fd)
-    pid = info.pid;          /* the process that serves path */
+    pid = info.pid;                  /* the process that serves path */
 close(fd);
 ```
 
@@ -493,7 +497,17 @@ On the host, name the path that must pass and the one that must fail:
 python3 tools/rmrestart_check.py build/serial.log --need /dev/qnxres --expect-fail /dev/rmr_never
 ```
 
-The full log of this run is `evidence/serial_rmrestart_kvm.log`. To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
+The full log of this run is `evidence/serial_rmrestart_kvm.log`. It is a KVM run. To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
+
+### Watching the run with timer pulses
+
+`src/qnxmon_pulse.c` is a heartbeat that uses the same pulse mechanism as section 5, from the client side: `ChannelCreate`, `ConnectAttach` to its own channel, `timer_create` with `SIGEV_PULSE_INIT`, then `MsgReceive` in a loop. A pulse comes back with rcvid 0. Each pulse prints `QNXMON hb seq=N` and walks `/proc`.
+
+```sh
+scripts/demo.sh kvm pulse
+```
+
+`image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. The log is `evidence/serial_pulse_kvm.log`, a KVM run from a fresh copy of the repository. The heartbeat and the restart run side by side in one guest. The log shows both, but the heartbeat does not decide the result; `rmrestart` does.
 
 ## Troubleshooting
 
