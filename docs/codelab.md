@@ -12,7 +12,7 @@ One C file of about 200 lines contains a QNX 8.0 resource manager serving `/dev/
 
 On the host, `tools/qnxres_check.py` reads `serial.log`. It prints one line per round with `kill`, `gone`, `back`, `fresh`, and `reset`, followed by `PASS` (exit code 0) or `FAIL` (exit code 1).
 
-Sections 5 and 6 add a resource manager that answers reads later. Section 7 runs the same kill-and-restart test on any resource manager, including one that it did not start.
+Sections 5 and 6 add a resource manager that answers reads later. Section 7 runs the same kill-and-restart test on any resource manager, including one that it did not start. Section 8 lists every fault the logs cover, with a count to check for each.
 
 ## Before you start
 
@@ -22,6 +22,16 @@ Sections 5 and 6 add a resource manager that answers reads later. Section 7 runs
 - Python 3 for the host check
 
 QNX SDP 8.0 does not run on macOS.
+
+Get the code and check the tools in the shell you will build from:
+
+```sh
+git clone <URL of this repository>
+cd qnx-resmgr-restart-test
+source <SDP 8.0>/qnxsdp-env.sh
+command -v qcc mkqnximage qemu-system-x86_64   # three paths
+ls -l /dev/kvm                                   # missing: use tcg instead of kvm below
+```
 
 ## 1. The resource manager
 
@@ -509,8 +519,66 @@ scripts/demo.sh kvm pulse
 
 `image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. The log is `evidence/serial_pulse_kvm.log`, a KVM run from a fresh copy of the repository. The heartbeat and the restart run side by side in one guest. The log shows both, but the heartbeat does not decide the result; `rmrestart` does.
 
+## 8. Faults and load: what the server does, in counts
+
+This chapter puts the three runs from sections 5 to 7 side by side. Each row is one injected fault, what the log shows, and a count you can check in `build/serial.log`. The runs use QEMU with 1 CPU and 512 MB (`scripts/run_qemu.sh`). The chapter gives counts and outcomes, not timings.
+
+| Fault or load | Command | What the log shows | Count to check |
+|---|---|---|---|
+| 3 clients wait on one `read` (load) | `scripts/demo.sh kvm timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3 at `ticks=5` |
+| 1 waiting client killed with `kill -9` | same run | `QRT killed reader2 rc=0`, then `QRT reader2 got: []` | `waiting` falls from 3 to 2 and stays 2 |
+| One `tick` while 2 clients wait | same run | `QRT reader1 got: [QNXRES tick seq=1]` | 1 reader served, `reader3 exit=1 got: []` |
+| Timer code passed wrong | earlier build, fixed code | no pulse arrives | 0 `QRT pulse ticks` lines (fixed build: 9) |
+| Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
+| Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
+| Restart while a heartbeat runs | `scripts/demo.sh kvm pulse` | `QNXMON hb seq=1..3` next to `RMR ... result=PASS` | 3 heartbeats, 2 rounds |
+
+### How to read the rows
+
+**Load.** Three `cat /dev/qnxres` processes block in `read`. The server stores each one and returns `_RESMGR_NOREPLY`, so the clients stay blocked in `MsgSend` and the server keeps receiving. The `waiting` field in the pulse lines is the length of that queue.
+
+**Client fault.** `kill -9` on a blocked client makes the kernel send `_IO_UNBLOCK` to the server. `io_unblock` removes the client and calls `MsgError(EINTR)`. The queue shrinks by one, which is the only change in the `waiting` column. The next `tick` goes to the oldest client that is still queued, so the killed client is skipped.
+
+**Server fault.** `rmrestart` reads the owner pid with `ConnectServerInfo`, kills it, and requires three things before it counts a round: the pid is gone, `stat(PATH)` fails with `ENOENT`, and a different pid serves the path again. `new_owner` differs from `owner` in every round of the log.
+
+**Control.** The `/dev/rmr_never` line is there so that `PASS` means something. A harness that cannot fail would report PASS for any driver.
+
+### Run it and compare
+
+```sh
+scripts/demo.sh kvm timeout
+grep -c 'QRT pulse ticks' build/serial.log           # 9
+grep 'QRT reader' build/serial.log                   # reader1 got seq=1, reader2 and reader3 got []
+scripts/demo.sh kvm rmrestart
+grep -c 'result=PASS' build/serial.log               # 3, one per case that must pass
+grep 'rmr_never' build/serial.log                    # result=FAIL
+```
+
+If a count differs, read the lines around it before changing code.
+
+### Not measured
+
+The logs have one-second clock stamps at most. The chapter makes no claim about latency, recovery time or throughput. The QNX SDP 8.0 non-commercial license restricts publishing performance results, and QEMU timings would not describe QNX on hardware.
+
+### What a failure looks like
+
+`rmrestart_check.py` prints one line per `RMR begin`. If a round is missing, the line names it and the last line is `FAIL` (exit code 1). This is the check run on `evidence/serial_rmrestart_kvm.log` with the round 2 line of the adopted case removed:
+
+```text
+/dev/qnxres: start=launched rounds=3/3 ok
+/dev/qnxres: start=launched rounds=2/2 ok
+/dev/qnxres: start=adopted rounds=1/2 rounds missing: [2]
+/dev/rmr_never: start=fail rounds=0/1 failed as expected
+FAIL
+```
+
+Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'result=PASS' line; rounds missing: [1]`. A log that cannot be opened gives `cannot read log: ...` and exit code 2.
+
 ## Troubleshooting
 
-- `qcc: command not found`: source `qnxsdp-env.sh` in the same shell.
-- QEMU fails with `-enable-kvm`: use `tcg`.
-- `build/serial.log` stops early: QEMU was stopped by the 420-second timeout before the guest finished.
+- `qcc not found: run 'source <SDP>/qnxsdp-env.sh' first` (exit code 3 from `scripts/build.sh`): source the script in the same shell that runs `demo.sh`.
+- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart` or `pulse`.
+- QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`. The `evidence/*_tcg*.log` files are TCG runs of the same demos.
+- `build/serial.log` stops early and `qemu exit 124` is printed: `timeout 420` in `scripts/run_qemu.sh` stopped QEMU before the guest finished. TCG is slower than KVM; raise the number if your host needs more time.
+- To stop a run by hand, press Ctrl-C. `run_qemu.sh` starts QEMU with `-monitor none` and `signal=off`, so Ctrl-A X does nothing; `timeout` still ends it after 420 seconds.
+- `RMR begin ... start=fail`: the command given to `rmrestart` never registered the path. Run the command by hand in the guest and check `ls /dev` before adding it to the boot script.
