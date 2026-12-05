@@ -2,7 +2,7 @@
 
 Restart tests for QNX 8.0 resource managers. Kill the process that serves a path inside QEMU, and get a pass/fail answer on the host about whether the service came back.
 
-On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test that runs in CI on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner.
+On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test that a CI pipeline can run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner.
 
 - `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
 - `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart.
@@ -62,6 +62,10 @@ Five QNX mechanisms carry the test.
 
 Because the path name space is owned by processes, "the service is gone" and "the service is back" can be read with `stat`: the name disappears when the server dies and returns when a new process registers it.
 
+## QNX High Availability Manager
+
+QNX SDP 8.0 has a High Availability Manager (HAM) as an additional package, listed as experimental in the 8.0 release notes. HAM watches processes on a running system and can restart a program that has died (`ham_action_restart()`). `rmrestart` does not replace it. It kills the server on purpose and checks from the client side that the path went away and that a different process serves it again. HAM recovers a service on a running unit; `rmrestart` checks, before a change ships, that a restart brings the path back. This repository does not use HAM and has not been run with it.
+
 ## Reproduce
 
 Nothing needs target hardware.
@@ -85,6 +89,8 @@ Use `tcg` instead of `kvm` if the host has no hardware virtualization. `scripts/
 The script builds four programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) and `scripts/demo.sh kvm pulse` (the run shown above).
 
 Check without QNX: `python3 tests/test_rmrestart_check.py` and `python3 tests/test_qnxres_check.py` need only Python. One real KVM log must pass and the edited copies must fail.
+
+In CI: `.github/workflows/host-checks.yml` runs these two tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed, where the job runs the three commands above. This repository has no such runner.
 
 ## Fault injection and recovery: rmrestart
 
