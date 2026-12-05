@@ -9,6 +9,19 @@ On QNX, drivers and services are user processes called resource managers. Each o
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
 - `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
+## Who runs it, and what it catches
+
+QNX is used in cars, medical devices and industrial controllers. On these systems a crashed driver can be restarted without rebooting the unit, which helps only if the restart works. A change to the driver, or to the script that starts it, can break the restart while every unit test still passes. With `rmrestart` in the QEMU image, that break fails the pipeline on the commit that caused it.
+
+| Break after the kill | What the log shows | Where this repository shows it |
+|---|---|---|
+| The new server never registers the path | `polls=-1`, `result=FAIL` | negative control `/dev/rmr_never` in a real KVM run |
+| The path still answers after the kill | `gone=no` | `tests/logs/bad_rmr_name_not_gone.log` |
+| The old pid still owns the path, or `open` fails | `new_owner` equals `owner`, `open=fail` | `tests/logs/bad_rmr_same_owner.log` |
+| A round is missing, or the run stops early | fewer rounds than `-n`, no `result=` line | `tests/logs/bad_rmr_round_missing.log`, `bad_rmr_no_done.log` |
+
+Each file in `tests/logs` is the real KVM log with one field changed. `tests/test_rmrestart_check.py` checks that the host check exits 1 on each and names the failed round.
+
 ## What happens
 
 `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
