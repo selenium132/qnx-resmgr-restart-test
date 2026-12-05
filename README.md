@@ -22,6 +22,17 @@ QNX is used in cars, medical devices and industrial controllers. On these system
 
 Each file in `tests/logs` is the real KVM log with one field changed. `tests/test_rmrestart_check.py` checks that the host check exits 1 on each and names the failed round.
 
+For example, a change to the boot script that starts the driver twice passes the driver's unit tests. After the kill, the second copy still serves the path, so `rmrestart` cannot see it go and prints `gone=no`. With that field changed in round 2 of the adopted case, the host check prints:
+
+```text
+$ python3 tools/rmrestart_check.py tests/logs/bad_rmr_name_not_gone.log --need /dev/qnxres --expect-fail /dev/rmr_never
+/dev/qnxres: start=launched rounds=3/3 ok
+/dev/qnxres: start=launched rounds=2/2 ok
+/dev/qnxres: start=adopted rounds=2/2 round 2: gone failed
+/dev/rmr_never: start=fail rounds=0/1 failed as expected
+FAIL
+```
+
 ## What happens
 
 `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.

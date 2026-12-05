@@ -246,7 +246,7 @@ static int supervise(const char *self)
         printf("QNXRES round=%d read_after_restart_2 seq=%d ok=%s\n", round, second, (second == first + 1 && first > 0) ? "yes" : "no");
         printf("QNXRES after_restart round=%d last_seq_before=%d first_seq_after=%d state_reset=%s\n", round, last, first, (first > 0 && first < last) ? "yes" : "no");
         fflush(stdout);
-        if (krc != 0 || wrc != 0 || second != first + 1) rc = 1;
+        if (krc != 0 || wrc != 0 || !dead || second != first + 1) rc = 1;
         if (!attempts) rc = 1;
     }
     kill(pid, SIGKILL);
@@ -293,6 +293,8 @@ Run the client in a separate process from the server. Per the [QNX `resmgr_attac
 4. Starts a new `--serve` process and polls up to 100 times until a read works (`attempts` is the poll count).
 5. Reads twice more and checks that `seq` goes up by 1.
 6. Compares the counter before and after the restart to confirm the new process starts again from the beginning.
+
+If a check in steps 2 to 5 fails, the last line is `QNXRES supervise FAIL` and the exit code is 1.
 
 ## 2. Build the binary and the image
 
@@ -517,11 +519,11 @@ The full log of this run is `evidence/serial_rmrestart_kvm.log`. It is a KVM run
 scripts/demo.sh kvm pulse
 ```
 
-`image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. The log is `evidence/serial_pulse_kvm.log`, a KVM run from a fresh copy of the repository. The heartbeat and the restart run side by side in one guest. The log shows both, but the heartbeat does not decide the result; `rmrestart` does.
+`image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. The log is `evidence/serial_pulse_kvm.log`, a KVM run from a fresh copy of the repository. Both run in one guest, but in this log the first heartbeat line comes after the restart rounds have finished. The heartbeat does not decide the result; `rmrestart` does.
 
 ## 8. Faults and load: what the server does, in counts
 
-This chapter puts the three runs from sections 5 to 7 side by side. Each row is one injected fault, what the log shows, and a count you can check in `build/serial.log`. The runs use QEMU with 1 CPU and 512 MB (`scripts/run_qemu.sh`). The chapter gives counts and outcomes, not timings.
+This chapter puts the three runs from sections 5 to 7 side by side. Each row is one injected fault, what the log shows, and a count you can check in `build/serial.log`. The runs use QEMU with 1 CPU and 512 MB (`scripts/run_qemu.sh`). Section 5 shows the TCG log of the timeout demo; the timeout rows below give the same counts in `evidence/serial_timeout_tcg.log` and `evidence/serial_timeout_kvm.log`. The chapter gives counts and outcomes, not timings.
 
 | Fault or load | Command | What the log shows | Count to check |
 |---|---|---|---|
@@ -531,7 +533,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 | Timer code passed wrong | earlier build, fixed code | no pulse arrives | 0 `QRT pulse ticks` lines (fixed build: 9) |
 | Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
 | Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
-| Restart while a heartbeat runs | `scripts/demo.sh kvm pulse` | `QNXMON hb seq=1..3` next to `RMR ... result=PASS` | 3 heartbeats, 2 rounds |
+| Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS`, then `QNXMON hb seq=1..3` | 2 rounds, then 3 heartbeats |
 
 ### How to read the rows
 
