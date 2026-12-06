@@ -1,11 +1,12 @@
 #!/bin/bash
 # Build the four QNX programs with the QNX SDP 8.0 toolchain and make a QEMU x86_64 disk image
 # that runs one demo at boot.
-# Usage: scripts/build.sh [BUILD_DIR] [restart|timeout|rmrestart|pulse]   (defaults: ./build, restart)
+# Usage: scripts/build.sh [BUILD_DIR] [restart|timeout|rmrestart|pulse|faults]   (defaults: ./build, restart)
 #   restart    image/post_start.custom            qnxres --supervise (2 rounds) + seek test
 #   timeout    image/post_start_timeout.custom    qnxres_timeout: 3 blocked readers, one killed
 #   rmrestart  image/post_start_rmrestart.custom  rmrestart on qnxres, qnxres_timeout, devc-pty
 #   pulse      image/post_start_pulse.custom      rmrestart on qnxres while qnxmon_pulse prints timer-pulse heartbeats
+#   faults     image/post_start_faults.custom     rmrestart on three broken set-ups (driver started twice, restart command that starts nothing, no permission to kill)
 # Needs: source <SDP>/qnxsdp-env.sh first.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +17,8 @@ case "$DEMO" in
   timeout)   SNIPPET="$ROOT/image/post_start_timeout.custom" ;;
   rmrestart) SNIPPET="$ROOT/image/post_start_rmrestart.custom" ;;
   pulse)     SNIPPET="$ROOT/image/post_start_pulse.custom" ;;
-  *) echo "unknown demo: $DEMO (restart|timeout|rmrestart|pulse)"; exit 2 ;;
+  faults)    SNIPPET="$ROOT/image/post_start_faults.custom" ;;
+  *) echo "unknown demo: $DEMO (restart|timeout|rmrestart|pulse|faults)"; exit 2 ;;
 esac
 command -v qcc >/dev/null || { echo "qcc not found: run 'source <SDP>/qnxsdp-env.sh' first"; exit 3; }
 : > "$B/qcc_warnings.txt"

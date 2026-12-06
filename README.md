@@ -13,7 +13,8 @@ On QNX, drivers and services are user processes called resource managers. Each o
 
 1. The pipeline runs `scripts/demo.sh kvm rmrestart` on QEMU and saves the serial console log.
 2. `python3 tools/rmrestart_check.py <log> --need /dev/qnxres --expect-fail /dev/rmr_never` prints `FAIL` and names the round and the field that failed, such as `round 2: gone failed`. The exit code is 1, so the pipeline stops on that commit.
-3. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_1206.svg` shows which part runs on the host, in QEMU and in the guest.
+3. `python3 tools/rmrestart_triage.py <log> --expect-fail /dev/rmr_never` names the first step that failed, such as `name_not_gone round 2`, with the log line and where to look (see "Naming the fault" below).
+4. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_1206.svg` shows which part runs on the host, in QEMU and in the guest.
 
 This repository does not include a pipeline file. The commands above are the steps that run in one.
 
@@ -105,9 +106,9 @@ echo $?                             # 0 = PASS
 
 Use `tcg` instead of `kvm` if the host has no hardware virtualization. `scripts/run_qemu.sh` stops QEMU after 420 seconds if the guest has not finished.
 
-The script builds four programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) and `scripts/demo.sh kvm pulse` (the run shown above).
+The script builds four programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) `scripts/demo.sh kvm pulse` (the run shown above) and `scripts/demo.sh kvm faults` (three broken set-ups, checked with `tools/rmrestart_triage.py`).
 
-Check without QNX: `python3 tests/test_rmrestart_check.py` and `python3 tests/test_qnxres_check.py` need only Python. One real KVM log must pass and the edited copies must fail.
+Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py` and `python3 tests/test_rmrestart_triage.py` need only Python. One real KVM log must pass and the edited copies must fail.
 
 In CI: `.github/workflows/host-checks.yml` runs these two tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed, where the job runs the three commands above. This repository has no such runner.
 
@@ -162,6 +163,38 @@ PASS
 
 To test your own driver, add one line to the boot script of your QEMU image, for example `/data/rmrestart -n 3 /dev/mydev /data/mydriver -o opt` (copy the command line from `pidin -F '%A'` if the system starts it). Then run `tools/rmrestart_check.py --need /dev/mydev` on the serial log in your pipeline.
 
+## Naming the fault: rmrestart_triage.py
+
+When a round fails, `rmrestart` stops at the first failed step, so every later field on that line also reads `no`. `rmrestart_check.py` lists all of them. `tools/rmrestart_triage.py` reports only the first one, as one of six classes that follow the order of steps in `rmrestart.c`: `no_owner`, `kill_failed`, `survived_kill`, `name_not_gone`, `not_back`, `same_owner`. Three more cover whole runs: `start_failed`, `incomplete` (the log stops before `RMR done`) and `negative_passed`. The rules are written by hand from the source; no model is trained.
+
+Generated faults. `--mutate GOOD_LOG OUT_DIR` takes a log whose runs pass and writes one log per run, round and class, each with the line `rmrestart` would print when that step fails, plus logs cut off in the middle of a run. `--selftest` checks that `rmrestart_check.py` fails every one of them and that triage names the class that was written in. On `evidence/serial_rmrestart_kvm.log` this gives 54 logs, and all 54 agree. CI runs it in `tests/test_rmrestart_triage.py`.
+
+Faults on QNX. `scripts/demo.sh kvm faults` boots `image/post_start_faults.custom`, which runs `rmrestart` on one working set-up and three broken ones, each announced by an `RMR fault-case` line. From `evidence/serial_faults_kvm.log` (QNX 8.0 in QEMU with KVM, 2026-12-07):
+
+```text
+RMR fault-case name_not_gone: the boot script starts qnxres twice
+RMR servers before: qnxres processes: 2
+RMR round=1 path=/dev/qnxres owner=323603 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR fault-case not_back: the restart command does not start the server
+RMR round=1 path=/dev/qnxres owner=655378 kill_rc=0 dead=yes gone=yes back=no back_polls=-1 new_owner=-1 open=fail
+RMR fault-case kill_failed: rmrestart runs as uid 100, the server as root
+RMR round=1 path=/dev/qnxres owner=696338 kill_rc=-1 dead=no gone=no back=no back_polls=-1 new_owner=-1 open=fail
+```
+
+```text
+$ python3 tools/rmrestart_triage.py evidence/serial_faults_kvm.log --match-injected
+run 1 /dev/qnxres start=launched: ok
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
+    seen:  PATH still resolved after its owner died
+    check: another process also registered PATH, for example a boot script that starts the driver twice
+    injected: name_not_gone
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
+PASS: every injected fault named, every other run ok
+```
+
+(The `seen` and `check` lines of runs 3 and 4 are left out here.) `survived_kill` and `same_owner` were not produced on QNX; they are covered only by the generated logs.
+
 ## qnxres: the reference resource manager and supervisor
 
 `rmrestart` only sees names and processes. `src/qnxres.c` also checks the data before and after each restart. It has four modes: `--serve`, `--client`, `--seektest`, and `--supervise`. In `--supervise` mode it starts the server with `fork` and `exec`, reads from it, and runs 2 restart rounds. `tools/qnxres_check.py` requires the line `QNXRES supervise done`, the line `QNXRES seektest done ok=yes`, and 5 checks per round: kill, gone, back, fresh, and reset (the counter of the new server starts again).
@@ -178,17 +211,17 @@ src/qnxres.c                      reference resource manager, client, supervisor
 src/qnxres_timeout.c              second resource manager: delayed replies, a pulse timer, a killed waiting client
 src/qnxres_waitq.h                wait queue used by qnxres_timeout.c
 src/qnxmon_pulse.c                heartbeat driven by a timer pulse (ChannelCreate, ConnectAttach, SIGEV_PULSE_INIT, MsgReceive)
-image/post_start*.custom          boot scripts for the four demos
+image/post_start*.custom          boot scripts for the five demos
 scripts/                          build.sh, run_qemu.sh, demo.sh
-tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py
-tests/                            checker tests (14 logs)
-evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM)
+tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py; rmrestart_triage.py (fault classes, generated faults)
+tests/                            checker and triage tests (14 edited logs)
+evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM), 2026-12-07 (faults KVM)
 docs/codelab.md                   tutorial
 docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
 docs/architecture_1206.svg        host, QEMU and the QNX guest
 ```
 
-Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all four programs, 2026-12-03), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.
+Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all four programs, 2026-12-03 and 2026-12-07), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.
 
 ## Limits and licence
 

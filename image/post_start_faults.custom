@@ -1,0 +1,23 @@
+echo RMR_DEMO_BEGIN
+echo "RMR case0: control, rmrestart launches qnxres --serve itself, 2 rounds"
+/data/rmrestart -n 2 /dev/qnxres /data/qnxres --serve
+slay -f qnxres
+echo "RMR fault-case name_not_gone: the boot script starts qnxres twice"
+/data/qnxres --serve &
+/data/qnxres --serve &
+sleep 1
+echo "RMR servers before: qnxres processes: $(pidin -F '%N' | grep -c qnxres)"
+/data/rmrestart -n 2 /dev/qnxres /data/qnxres --serve
+slay -f qnxres
+echo "RMR fault-case not_back: the restart command does not start the server"
+/data/qnxres --serve &
+sleep 1
+/data/rmrestart -n 2 /dev/qnxres true
+slay -f qnxres
+echo "RMR fault-case kill_failed: rmrestart runs as uid 100, the server as root"
+/data/qnxres --serve &
+sleep 1
+on -u 100:100 /data/rmrestart -n 2 /dev/qnxres /data/qnxres --serve || echo "RMR on rc=$?"
+slay -f qnxres
+echo RMR_DEMO_END
+shutdown
