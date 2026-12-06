@@ -9,6 +9,14 @@ On QNX, drivers and services are user processes called resource managers. Each o
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
 - `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
+## From a failed CI run to the timeline
+
+1. The pipeline runs `scripts/demo.sh kvm rmrestart` on QEMU and saves the serial console log.
+2. `python3 tools/rmrestart_check.py <log> --need /dev/qnxres --expect-fail /dev/rmr_never` prints `FAIL` and names the round and the field that failed, such as `round 2: gone failed`. The exit code is 1, so the pipeline stops on that commit.
+3. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_1206.svg` shows which part runs on the host, in QEMU and in the guest.
+
+This repository does not include a pipeline file. The commands above are the steps that run in one.
+
 ## Who runs it, and what it catches
 
 QNX Software Systems markets QNX OS for Safety 8.0 for safety-critical embedded systems, with ISO 26262 ASIL D certification stated on its product page. In that kind of unit, drivers run as separate processes, so a crashed driver can be restarted without rebooting the unit, which helps only if the restart works. The person who needs this check is the engineer who owns one driver or service and merges changes to it; the check runs after each merge, before anyone flashes a board. A change to the driver, or to the script that starts it, can break the restart while every unit test still passes. With `rmrestart` in the QEMU image, that break fails the pipeline on the commit that caused it.
