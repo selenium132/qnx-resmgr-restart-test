@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="sans-serif" font-size="13">
+<rect x="10" y="10" width="200" height="340" fill="#f5f5f5" stroke="#888"/>
+<text x="20" y="32" font-weight="bold">Host</text>
+<rect x="25" y="50" width="170" height="40" fill="#fff" stroke="#555"/><text x="35" y="75">demo.sh (kvm / tcg)</text>
+<rect x="25" y="130" width="170" height="40" fill="#fff" stroke="#555"/><text x="35" y="155">QEMU, serial to file</text>
+<rect x="25" y="230" width="170" height="40" fill="#fff" stroke="#555"/><text x="35" y="255">evidence/*.log</text>
+<rect x="25" y="290" width="170" height="40" fill="#fff" stroke="#555"/><text x="35" y="315">rmrestart_check.py</text>
+<rect x="250" y="10" width="500" height="340" fill="#eef4fb" stroke="#4a7"/>
+<text x="260" y="32" font-weight="bold">QNX guest</text>
+<rect x="270" y="50" width="200" height="50" fill="#fff" stroke="#555"/><text x="280" y="70">rmrestart</text><text x="280" y="90" font-size="11">find owner, kill, relaunch, verify</text>
+<rect x="520" y="50" width="210" height="50" fill="#fff" stroke="#555"/><text x="530" y="70">/dev/qnxres</text><text x="530" y="90" font-size="11">resource manager (qnxres)</text>
+<rect x="270" y="170" width="200" height="50" fill="#fff" stroke="#555"/><text x="280" y="190">readers (open/read)</text><text x="280" y="210" font-size="11">blocked until reply or unblock</text>
+<rect x="520" y="170" width="210" height="50" fill="#fff" stroke="#555"/><text x="530" y="190">qnxres_timeout</text><text x="530" y="210" font-size="11">timer pulse, tick, unblock</text>
+<rect x="270" y="270" width="200" height="50" fill="#fff" stroke="#555"/><text x="280" y="290">qnxmon (pulse)</text><text x="280" y="310" font-size="11">heartbeat lines</text>
+<rect x="520" y="270" width="210" height="50" fill="#fff" stroke="#555"/><text x="530" y="290">procnto</text><text x="530" y="310" font-size="11">kernel, message passing</text>
+<g stroke="#333" fill="none" marker-end="url(#a)">
+<path d="M195 70 H250 H270"/><path d="M195 150 H230 V120 H270" stroke-dasharray="4"/>
+<path d="M470 75 H520"/><path d="M370 100 V170" stroke-dasharray="4"/>
+<path d="M470 195 H520"/><path d="M110 170 V230"/><path d="M110 270 V290"/>
+<path d="M620 220 V270"/>
+</g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#333"/></marker></defs>
+<text x="480" y="68" font-size="11">kill / relaunch</text>
+</svg>

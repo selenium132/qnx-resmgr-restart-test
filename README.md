@@ -176,6 +176,8 @@ tools/                            host checks: rmrestart_check.py, qnxres_check.
 tests/                            checker tests (14 logs)
 evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM)
 docs/codelab.md                   tutorial
+docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
+docs/architecture_1206.svg        host, QEMU and the QNX guest
 ```
 
 Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all four programs, 2026-12-03), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.

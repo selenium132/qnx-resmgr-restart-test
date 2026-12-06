@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Fault injection and recovery: order of events</title>
+<style>
+body{font:15px/1.6 system-ui,sans-serif;max-width:860px;margin:2em auto;padding:0 1em;color:#222}
+h1{font-size:1.3em}table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ccc;padding:.4em .6em;vertical-align:top;text-align:left}
+th{background:#f3f3f3}.k{font-family:monospace;font-size:.9em}
+.fault{background:#fdecea}.ok{background:#e9f6ec}.note{color:#555;font-size:.9em}
+</style></head><body>
+<h1>Kill, restart, recovery: the order of events in the serial log</h1>
+<p class="note">Source: evidence/serial_rmrestart_kvm.log and evidence/serial_pulse_kvm.log (QEMU with KVM, QNX guest). Only the order is shown. The log carries no timing that this page relies on, and no figure here is a measurement.</p>
+<table>
+<tr><th>Step</th><th>Actor</th><th>What the log shows</th><th>Log line</th></tr>
+<tr><td>A</td><td>boot / harness</td><td>Demo starts, guest reports its OS.</td><td class="k">RMR_DEMO_BEGIN</td></tr>
+<tr><td>B</td><td>rmrestart</td><td>Starts the resource manager itself, or adopts one the boot script started.</td><td class="k">RMR begin ... start=launched | adopted</td></tr>
+<tr><td>C</td><td>qnxres</td><td>Registers the path /dev/qnxres.</td><td class="k">QNXRES server attached /dev/qnxres</td></tr>
+<tr class="fault"><td>D</td><td>rmrestart</td><td>Identifies the owner of the path, then kills that process.</td><td class="k">RMR round= owner= kill_rc=0</td></tr>
+<tr class="fault"><td>E</td><td>rmrestart</td><td>Confirms the owner is dead and the path is gone.</td><td class="k">dead=yes gone=yes</td></tr>
+<tr class="ok"><td>F</td><td>rmrestart</td><td>Starts the server again. A new process registers the same path.</td><td class="k">QNXRES server attached /dev/qnxres</td></tr>
+<tr class="ok"><td>G</td><td>rmrestart</td><td>Confirms the path is back under a different owner and open() succeeds.</td><td class="k">back=yes new_owner= open=ok</td></tr>
+<tr><td>H</td><td>rmrestart</td><td>D to G repeat for each round, then the verdict is printed.</td><td class="k">RMR done ... result=PASS</td></tr>
+<tr><td>I</td><td>harness</td><td>Negative control: a command that never registers its path. The verdict is FAIL, as intended.</td><td class="k">RMR done ... result=FAIL</td></tr>
+<tr><td>J</td><td>qnxmon (timer pulse)</td><td>After the restart rounds finish, a separate monitor emits heartbeat lines from a timer pulse. The heartbeat does not detect the restart.</td><td class="k">QNXMON hb seq=</td></tr>
+<tr><td>K</td><td>harness</td><td>Demo ends.</td><td class="k">RMR_DEMO_END / QNXMON done</td></tr>
+</table>
+<p class="note">Not shown: recovery duration, load behaviour, and the QNX standard service list. The unblock path of the real kernel is exercised only in the timeout demo, whose log is evidence/serial_timeout_kvm.log.</p>
+</body></html>
