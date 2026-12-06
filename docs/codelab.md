@@ -444,7 +444,7 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 `src/qnxres_timeout.c` is a second resource manager. A `read` is not answered at once: the handler queues the client and returns `_RESMGR_NOREPLY`. `write("tick")` replies to the oldest queued client only.
 
 ```sh
-scripts/demo.sh tcg timeout   # builds all three programs, boots the timeout image, runs tools/qnxres_timeout_check.py
+scripts/demo.sh tcg timeout   # builds all four programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
 The log below is from a TCG run (`evidence/serial_timeout_tcg.log`); the KVM run of the same image is `evidence/serial_timeout_kvm.log`.
@@ -574,12 +574,31 @@ The logs have one-second clock stamps at most. The chapter makes no claim about 
 FAIL
 ```
 
+### Naming the failed step
+
+When a round fails, `rmrestart` stops at that step and prints `no` for every later field. `tools/rmrestart_triage.py` reports only the first failed step. `scripts/demo.sh kvm faults` runs `rmrestart` on three broken set-ups and checks that triage names each one:
+
+```sh
+scripts/demo.sh kvm faults
+python3 tools/rmrestart_triage.py build/serial.log --match-injected
+```
+
+```text
+run 1 /dev/qnxres start=launched: ok
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
+PASS: every injected fault named, every other run ok
+```
+
+(Each failed run is followed by `seen`, `check` and `injected` lines, left out here; the line numbers are those of `evidence/serial_faults_kvm.log`.) Run 2 starts `qnxres` twice, so the path stays after one owner is killed. Run 3 restarts with `true`, which registers nothing. Run 4 runs `rmrestart` as uid 100 against a server owned by root, so `kill` fails.
+
 Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'result=PASS' line; rounds missing: [1]`. A log that cannot be opened gives `cannot read log: ...` and exit code 2.
 
 ## Troubleshooting
 
 - `qcc not found: run 'source <SDP>/qnxsdp-env.sh' first` (exit code 3 from `scripts/build.sh`): source the script in the same shell that runs `demo.sh`.
-- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart` or `pulse`.
+- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse` or `faults`.
 - QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`. The `evidence/*_tcg*.log` files are TCG runs of the same demos.
 - `build/serial.log` stops early and `qemu exit 124` is printed: `timeout 420` in `scripts/run_qemu.sh` stopped QEMU before the guest finished. TCG is slower than KVM; raise the number if your host needs more time.
 - To stop a run by hand, press Ctrl-C. `run_qemu.sh` starts QEMU with `-monitor none` and `signal=off`, so Ctrl-A X does nothing; `timeout` still ends it after 420 seconds.

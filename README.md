@@ -110,7 +110,7 @@ The script builds four programs with `qcc`, makes an image with `mkqnximage`, bo
 
 Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py` and `python3 tests/test_rmrestart_triage.py` need only Python. One real KVM log must pass and the edited copies must fail.
 
-In CI: `.github/workflows/host-checks.yml` runs these two tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed, where the job runs the three commands above. This repository has no such runner.
+In CI: `.github/workflows/host-checks.yml` runs these three tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed, where the job runs the three commands above. This repository has no such runner.
 
 ## Fault injection and recovery: rmrestart
 
@@ -128,7 +128,7 @@ Each round injects one fault (the server is killed) and checks the recovery:
 
 Waits are polls of 50 ms, up to 200. The output counts polls and prints no timings. `polls=-1` means the path never appeared. Exit code 0 means PASS, 1 FAIL, 2 bad usage.
 
-`image/post_start_rmrestart.custom` runs it on four cases and adds one negative control that must fail:
+`image/post_start_rmrestart.custom` runs it on three cases and adds one negative control that must fail:
 
 ```sh
 /data/rmrestart -n 3 /dev/qnxres /data/qnxres --serve        # rmrestart starts the server itself
