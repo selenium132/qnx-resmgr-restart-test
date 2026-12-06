@@ -11,7 +11,7 @@ On QNX, drivers and services are user processes called resource managers. Each o
 
 ## Who runs it, and what it catches
 
-QNX is used in cars, medical devices and industrial controllers. On these systems a crashed driver can be restarted without rebooting the unit, which helps only if the restart works. A change to the driver, or to the script that starts it, can break the restart while every unit test still passes. With `rmrestart` in the QEMU image, that break fails the pipeline on the commit that caused it.
+QNX Software Systems markets QNX OS for Safety 8.0 for safety-critical embedded systems, with ISO 26262 ASIL D certification stated on its product page. In that kind of unit, drivers run as separate processes, so a crashed driver can be restarted without rebooting the unit, which helps only if the restart works. The person who needs this check is the engineer who owns one driver or service and merges changes to it; the check runs after each merge, before anyone flashes a board. A change to the driver, or to the script that starts it, can break the restart while every unit test still passes. With `rmrestart` in the QEMU image, that break fails the pipeline on the commit that caused it.
 
 | Break after the kill | What the log shows | Where this repository shows it |
 |---|---|---|
