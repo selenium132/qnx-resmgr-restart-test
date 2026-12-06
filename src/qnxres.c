@@ -206,7 +206,7 @@ static int supervise(const char *self)
         printf("QNXRES round=%d read_after_restart_2 seq=%d ok=%s\n", round, second, (second == first + 1 && first > 0) ? "yes" : "no");
         printf("QNXRES after_restart round=%d last_seq_before=%d first_seq_after=%d state_reset=%s\n", round, last, first, (first > 0 && first < last) ? "yes" : "no");
         fflush(stdout);
-        if (krc != 0 || wrc != 0 || !dead || second != first + 1) rc = 1;
+        if (krc != 0 || wrc != 0 || !dead || first <= 0 || second != first + 1 || first >= last) rc = 1;
         if (!attempts) rc = 1;
     }
     kill(pid, SIGKILL);
