@@ -10,5 +10,4 @@ jobs:
       - run: python3 tests/test_rmrestart_check.py
       - run: python3 tests/test_qnxres_check.py
       - run: python3 tests/test_rmrestart_triage.py
-      - run: python3 tests/test_rmrestart_explain.py
       - run: python3 tools/rmrestart_check.py evidence/serial_rmrestart_kvm.log --need /dev/qnxres --expect-fail /dev/rmr_never
