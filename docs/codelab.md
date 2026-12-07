@@ -397,12 +397,7 @@ DEMO step3: after the supervisor exits, the name is gone and the OS is still up
 ls: /dev/qnxres: No such file or directory
      pid name              
        1 procnto-smp-instr 
-   16386 sh                
-   16387 slogger2          
-   28676 pci-server        
-   49157 devc-ser8250      
-   57351 ksh               
-   77830 fsevmgr           
+(the other lines list services that ship with QNX and are left out here)
 DEMO_END
 ```
 
@@ -444,7 +439,7 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 `src/qnxres_timeout.c` is a second resource manager. A `read` is not answered at once: the handler queues the client and returns `_RESMGR_NOREPLY`. `write("tick")` replies to the oldest queued client only.
 
 ```sh
-scripts/demo.sh tcg timeout   # builds all four programs, boots the timeout image, runs tools/qnxres_timeout_check.py
+scripts/demo.sh tcg timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
 The log below is from a TCG run (`evidence/serial_timeout_tcg.log`); the KVM run of the same image is `evidence/serial_timeout_kvm.log`.
@@ -534,6 +529,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 | Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
 | Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
 | Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS`, then `QNXMON hb seq=1..3` | 2 rounds, then 3 heartbeats |
+| A periodic task during restarts | `scripts/demo.sh kvm tick` | `QNXTICK done beats=1000 late=N` after each phase | 4 runs; `rmrestart_check.py --tick` lists `late` per run (counts not published, see the README) |
 
 ### How to read the rows
 
@@ -598,7 +594,7 @@ Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'resul
 ## Troubleshooting
 
 - `qcc not found: run 'source <SDP>/qnxsdp-env.sh' first` (exit code 3 from `scripts/build.sh`): source the script in the same shell that runs `demo.sh`.
-- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse` or `faults`.
+- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse`, `faults` or `tick`.
 - QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`. The `evidence/*_tcg*.log` files are TCG runs of the same demos.
 - `build/serial.log` stops early and `qemu exit 124` is printed: `timeout 420` in `scripts/run_qemu.sh` stopped QEMU before the guest finished. TCG is slower than KVM; raise the number if your host needs more time.
 - To stop a run by hand, press Ctrl-C. `run_qemu.sh` starts QEMU with `-monitor none` and `signal=off`, so Ctrl-A X does nothing; `timeout` still ends it after 420 seconds.

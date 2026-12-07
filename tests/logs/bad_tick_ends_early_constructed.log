@@ -1,0 +1,12 @@
+# Constructed for tests/test_rmrestart_check.py, not a measurement: the counts are made up.
+TICK_DEMO_BEGIN
+QNXTICK begin period_ms=10 count=1000 prio=30
+QNXTICK done beats=1000 late=0
+QNXTICK begin period_ms=10 count=1000 prio=30
+RMR begin path=/dev/qnxres rounds=3 start=launched polls=2
+QNXTICK done beats=1000 late=2
+RMR round=1 path=/dev/qnxres owner=1001 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=1002 open=ok
+RMR round=2 path=/dev/qnxres owner=1002 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=1003 open=ok
+RMR round=3 path=/dev/qnxres owner=1003 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=1004 open=ok
+RMR done path=/dev/qnxres rounds=3 result=PASS
+TICK_DEMO_END

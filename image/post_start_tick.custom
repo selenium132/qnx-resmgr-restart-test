@@ -1,0 +1,22 @@
+echo TICK_DEMO_BEGIN
+uname -a
+echo "TICK phase=idle: qnxtick alone (10 ms period, priority 30)"
+/data/qnxtick 10 1000 30
+echo "TICK phase=busy: qnxtick while a busy loop at priority 10 holds the only CPU"
+sh -c 'while :; do :; done' &
+H=$!
+/data/qnxtick 10 1000 30
+kill $H
+for n in 1 2; do
+echo "TICK phase=restart: qnxtick while rmrestart kills and restarts qnxres 3 times (repeat $n)"
+/data/qnxtick 10 1000 30 &
+T=$!
+sleep 1
+/data/rmrestart -n 3 /dev/qnxres /data/qnxres --serve &
+wait $!
+echo "TICK rmrestart rc=$?"
+wait $T
+slay -f qnxres
+done
+echo TICK_DEMO_END
+shutdown

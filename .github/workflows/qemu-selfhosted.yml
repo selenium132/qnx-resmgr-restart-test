@@ -1,0 +1,22 @@
+# The QEMU step for a self-hosted runner that has QNX SDP 8.0 installed (QNX_SDP points to it).
+# Manual trigger only. GitHub-hosted runners cannot run it; see host-checks.yml for the part they run.
+name: qemu-selfhosted
+on: workflow_dispatch
+jobs:
+  qemu:
+    runs-on: [self-hosted, linux, qnx-sdp8]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, boot QEMU, check the serial log
+        run: |
+          source "$QNX_SDP/qnxsdp-env.sh"
+          scripts/demo.sh kvm rmrestart
+      - name: Name the first failed step
+        if: failure()
+        run: python3 tools/rmrestart_triage.py build/serial.log --expect-fail /dev/rmr_never
+      - name: Keep the serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-log
+          path: build/serial.log
