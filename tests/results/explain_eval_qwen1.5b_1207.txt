@@ -1,0 +1,14 @@
+ok   real faults demo run 2 name_not_gone: model 3 good [3, 4] baseline miss
+ok   real faults demo run 3 not_back: model 10 good [10] baseline ok
+ok   real faults demo run 4 kill_failed: model 14 good [14] baseline ok
+MISS synthetic 1 name_not_gone run 1 name_not_gone: model 4 good [2] baseline miss
+MISS synthetic 2 name_not_gone run 1 name_not_gone: model 5 good [1, 3] baseline miss
+ok   synthetic 3 name_not_gone run 1 name_not_gone: model 4 good [2, 4] baseline miss
+MISS synthetic 4 name_not_gone run 1 name_not_gone: model 4 good [1, 3] baseline miss
+ok   synthetic 5 not_back run 1 not_back: model 3 good [3] baseline ok
+ok   synthetic 6 not_back run 1 not_back: model 4 good [4] baseline ok
+ok   synthetic 7 not_back run 1 not_back: model 3 good [3] baseline ok
+ok   synthetic 8 kill_failed run 1 kill_failed: model 3 good [3] baseline ok
+ok   synthetic 9 kill_failed run 1 kill_failed: model 4 good [4] baseline ok
+ok   synthetic 10 start_failed run 1 start_failed: model 2 good [2] baseline ok
+model 10/13  baseline (call line) 8/13  rejected answers 0

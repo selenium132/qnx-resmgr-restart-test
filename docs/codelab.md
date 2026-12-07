@@ -345,7 +345,7 @@ Start the guest with KVM if the host has it, or fall back to `-accel tcg -cpu ma
 scripts/run_qemu.sh kvm     # or: scripts/run_qemu.sh tcg
 ```
 
-The script launches QEMU with 1 CPU and 512 MB, passing `-no-reboot` so QEMU exits when the guest runs `shutdown`. Serial console output appears on the terminal and is copied to `build/serial.log`. Run it from the repository root. Both modes passed on 2026-11-26.
+The script launches QEMU with 1 CPU and 512 MB, passing `-no-reboot` so QEMU exits when the guest runs `shutdown`. Serial console output appears on the terminal and is copied to `build/serial.log`. Run it from the repository root.
 
 Ignore these messages during boot; they do not affect the result:
 
@@ -355,13 +355,12 @@ Ignore these messages during boot; they do not affect the result:
 
 ### Reading the console log
 
+The lines below are a made-up example of the format (`docs/examples/qnxres_example.log`): it is not output from a QNX run, the counts are invented, and the heartbeat lines are left out. Your run prints its own lines in this order.
+
 ```text
-DEMO_BEGIN uname: QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+DEMO_BEGIN
 DEMO step1: start the resource manager and read /dev/qnxres from a client
 QNXRES server attached /dev/qnxres
-QNXRES hb seq=2 procs=19
-QNXRES hb seq=3 procs=19
-QNXRES hb seq=4 procs=19
 QNXRES client done
 QNXRES seektest offset=64 lseek=set read=0
 QNXRES seektest offset=4096 lseek=set read=0
@@ -372,47 +371,38 @@ QNXRES seektest done ok=yes
 DEMO step2: supervisor kills the server twice and restarts it
 QNXRES server attached /dev/qnxres
 QNXRES supervise start=ok
-QNXRES hb seq=2 procs=19
-QNXRES hb seq=3 procs=19
-QNXRES hb seq=4 procs=19
 QNXRES round=1 killed kill_rc=0 waitpid_rc=0
 QNXRES round=1 read_after_kill_failed=yes
 QNXRES server attached /dev/qnxres
-QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
+QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=1
 QNXRES round=1 read_after_restart_1 seq=2
 QNXRES round=1 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=1 last_seq_before=4 first_seq_after=2 state_reset=yes
-QNXRES hb seq=4 procs=19
-QNXRES hb seq=5 procs=19
-QNXRES hb seq=6 procs=19
+QNXRES after_restart round=1 last_seq_before=5 first_seq_after=2 state_reset=yes
 QNXRES round=2 killed kill_rc=0 waitpid_rc=0
 QNXRES round=2 read_after_kill_failed=yes
 QNXRES server attached /dev/qnxres
-QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
+QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=1
 QNXRES round=2 read_after_restart_1 seq=2
 QNXRES round=2 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=2 last_seq_before=6 first_seq_after=2 state_reset=yes
+QNXRES after_restart round=2 last_seq_before=7 first_seq_after=2 state_reset=yes
 QNXRES supervise done
 DEMO step3: after the supervisor exits, the name is gone and the OS is still up
 ls: /dev/qnxres: No such file or directory
-     pid name              
-       1 procnto-smp-instr 
-(the other lines list services that ship with QNX and are left out here)
 DEMO_END
 ```
 
 1. In `step1`, confirm that `/dev/qnxres` attaches and `seq` advances, and that every `seektest` line shows `read=0`.
 2. Check both rounds in `step2` for `kill_rc=0`, `waitpid_rc=0`, and `read_after_kill_failed=yes`. Once the server reattaches, verify `restarted=yes`, `recovered=yes`, and `state_reset=yes` as `seq` resets.
-3. Look at `step3` after the last kill: `ls /dev/qnxres` prints `No such file or directory`, while `pidin` still lists `procnto-smp-instr` and the other processes.
+3. Look at `step3` after the last kill: `ls /dev/qnxres` prints `No such file or directory`, and the boot script goes on to list the processes, so the OS is still up.
 
 ## 4. Check it on the host
 
-Run `qnxres_check.py` on the serial log.
+Run `qnxres_check.py` on the serial log. On the made-up example it prints:
 
 ```text
-$ python3 tools/qnxres_check.py build/serial.log
-round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
-round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
+$ python3 tools/qnxres_check.py docs/examples/qnxres_example.log
+round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=1
+round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=1
 seektest: ok
 supervise done: yes
 PASS
@@ -442,9 +432,7 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 scripts/demo.sh tcg timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
-The log below is from a TCG run (`evidence/serial_timeout_tcg.log`); the KVM run of the same image is `evidence/serial_timeout_kvm.log`.
-
-`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The log `evidence/serial_timeout_tcg.log` shows:
+`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The program prints lines of this form (fixed text from `qnxres_timeout.c` and the boot script):
 
 ```text
 QRT blocked: three readers waiting
@@ -452,15 +440,15 @@ QRT tick1 rc=0
 QRT reader1 got: [QNXRES tick seq=1]
 ```
 
-The timer is a pulse: `pulse_attach` with `MSG_FLAG_ALLOC_PULSE`, then `timer_create` with `SIGEV_PULSE_INIT` using the code that `pulse_attach` returned. The log has 9 `QRT pulse` lines. An earlier build that passed a fixed code had 0.
+The timer is a pulse: `pulse_attach` with `MSG_FLAG_ALLOC_PULSE`, then `timer_create` with `SIGEV_PULSE_INIT` using the code that `pulse_attach` returned. Each pulse prints a `QRT pulse` line. An earlier build passed a fixed code instead of the returned one, and no pulse reached the handler.
 
-The third reader ended with `exit=1 got: []`.
+What to check: the third reader ends with `exit=1 got: []`.
 
 ## 6. A client that is killed while waiting
 
-In the same run, the second reader is stopped with `kill -9` while it waits. `kill` returns 0 and the reader's output is empty (`QRT reader2 got: []`). The server handles `_IO_UNBLOCK` in `io_unblock`, drops that client and replies with `MsgError(EINTR)`.
+In the same run, the second reader is stopped with `kill -9` while it waits. Check that `kill` returns 0 and that the reader's output is empty (`QRT reader2 got: []`). The server handles `_IO_UNBLOCK` in `io_unblock`, drops that client and replies with `MsgError(EINTR)`.
 
-The `waiting` count in the pulse lines shows it: 3 at `ticks=5`, 2 from `ticks=6` on. `pidin` still lists `qnxres_timeout`, and the check script prints `"n_errors": 0`.
+The `waiting` field in the pulse lines should drop by one after the kill, and the check script should report no errors.
 
 ## 7. Test any resource manager with rmrestart
 
@@ -484,14 +472,18 @@ Build it with the other programs and boot the image that runs `image/post_start_
 scripts/demo.sh kvm rmrestart
 ```
 
-The boot script runs `rmrestart` on the two resource managers from this codelab, then on a server it did not start: the boot script starts `qnxres --serve` in the background, and `rmrestart` restarts it with a launcher that puts the new server in the background and exits, as many drivers do. The first line says `start=adopted`:
+The boot script runs `rmrestart` on the two resource managers from this codelab, then on a server it did not start: the boot script starts `qnxres --serve` in the background, and `rmrestart` restarts it with a launcher that puts the new server in the background and exits, as many drivers do. That run's first line says `start=adopted`. A made-up example of the format (`docs/examples/rmrestart_example.log`, not from a QNX run, pids and counts invented):
 
 ```text
-RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
-RMR round=1 path=/dev/qnxres owner=380946 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=462868 open=ok
-RMR round=2 path=/dev/qnxres owner=462868 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=479252 open=ok
+RMR begin path=/dev/qnxres rounds=3 start=launched polls=1
+RMR round=1 path=/dev/qnxres owner=1001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1002 open=ok
+RMR round=2 path=/dev/qnxres owner=1002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1003 open=ok
+RMR round=3 path=/dev/qnxres owner=1003 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1004 open=ok
+RMR done path=/dev/qnxres rounds=3 result=PASS
+RMR begin path=/dev/qnxres rounds=2 start=adopted owner=2001
+RMR round=1 path=/dev/qnxres owner=2001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=2002 open=ok
+RMR round=2 path=/dev/qnxres owner=2002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=2003 open=ok
 RMR done path=/dev/qnxres rounds=2 result=PASS
-RMR launcher check: qnxres processes: 1
 RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
 RMR done path=/dev/rmr_never rounds=0 result=FAIL
 ```
@@ -504,7 +496,7 @@ On the host, name the path that must pass and the one that must fail:
 python3 tools/rmrestart_check.py build/serial.log --need /dev/qnxres --expect-fail /dev/rmr_never
 ```
 
-The full log of this run is `evidence/serial_rmrestart_kvm.log`. It is a KVM run. To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
+To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
 
 ### Watching the run with timer pulses
 
@@ -514,21 +506,21 @@ The full log of this run is `evidence/serial_rmrestart_kvm.log`. It is a KVM run
 scripts/demo.sh kvm pulse
 ```
 
-`image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. The log is `evidence/serial_pulse_kvm.log`, a KVM run from a fresh copy of the repository. Both run in one guest, but in this log the first heartbeat line comes after the restart rounds have finished. The heartbeat does not decide the result; `rmrestart` does.
+`image/post_start_pulse.custom` starts it in the background, then runs `rmrestart -n 2 /dev/qnxres /data/qnxres --serve`, and puts the guest's clock time (`date +%H:%M:%S`, one second resolution) in front of each line. Both run in one guest. The heartbeat does not decide the result; `rmrestart` does.
 
 ## 8. Faults and load: what the server does, in counts
 
-This chapter puts the three runs from sections 5 to 7 side by side. Each row is one injected fault, what the log shows, and a count you can check in `build/serial.log`. The runs use QEMU with 1 CPU and 512 MB (`scripts/run_qemu.sh`). Section 5 shows the TCG log of the timeout demo; the timeout rows below give the same counts in `evidence/serial_timeout_tcg.log` and `evidence/serial_timeout_kvm.log`. The chapter gives counts and outcomes, not timings.
+This chapter puts the three runs from sections 5 to 7 side by side. Each row is one injected fault, what the log shows, and what to check in your own `build/serial.log`. The runs use QEMU with 1 CPU and 512 MB (`scripts/run_qemu.sh`). The expected values come from the boot scripts (how many readers, rounds and cases they start), not from a published run.
 
-| Fault or load | Command | What the log shows | Count to check |
+| Fault or load | Command | What the log shows | What to check |
 |---|---|---|---|
-| 3 clients wait on one `read` (load) | `scripts/demo.sh kvm timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3 at `ticks=5` |
+| 3 clients wait on one `read` (load) | `scripts/demo.sh kvm timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3, one per reader |
 | 1 waiting client killed with `kill -9` | same run | `QRT killed reader2 rc=0`, then `QRT reader2 got: []` | `waiting` falls from 3 to 2 and stays 2 |
 | One `tick` while 2 clients wait | same run | `QRT reader1 got: [QNXRES tick seq=1]` | 1 reader served, `reader3 exit=1 got: []` |
-| Timer code passed wrong | earlier build, fixed code | no pulse arrives | 0 `QRT pulse ticks` lines (fixed build: 9) |
+| Timer code passed wrong | earlier build, fixed code | no pulse arrives | no `QRT pulse ticks` lines; with the fixed code, one per pulse |
 | Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
 | Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
-| Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS`, then `QNXMON hb seq=1..3` | 2 rounds, then 3 heartbeats |
+| Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS` and `QNXMON hb seq=1..3` | 2 rounds (`-n 2`) and 3 heartbeats (`BEATS` is 3) |
 | A periodic task during restarts | `scripts/demo.sh kvm tick` | `QNXTICK done beats=1000 late=N` after each phase | 4 runs; `rmrestart_check.py --tick` lists `late` per run (counts not published, see the README) |
 
 ### How to read the rows
@@ -537,7 +529,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 
 **Client fault.** `kill -9` on a blocked client makes the kernel send `_IO_UNBLOCK` to the server. `io_unblock` removes the client and calls `MsgError(EINTR)`. The queue shrinks by one, which is the only change in the `waiting` column. The next `tick` goes to the oldest client that is still queued, so the killed client is skipped.
 
-**Server fault.** `rmrestart` reads the owner pid with `ConnectServerInfo`, kills it, and requires three things before it counts a round: the pid is gone, `stat(PATH)` fails with `ENOENT`, and a different pid serves the path again. `new_owner` differs from `owner` in every round of the log.
+**Server fault.** `rmrestart` reads the owner pid with `ConnectServerInfo`, kills it, and requires three things before it counts a round: the pid is gone, `stat(PATH)` fails with `ENOENT`, and a different pid serves the path again. `new_owner` must differ from `owner` in every round.
 
 **Control.** The `/dev/rmr_never` line is there so that `PASS` means something. A harness that cannot fail would report PASS for any driver.
 
@@ -545,7 +537,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 
 ```sh
 scripts/demo.sh kvm timeout
-grep -c 'QRT pulse ticks' build/serial.log           # 9
+grep -c 'QRT pulse ticks' build/serial.log           # one line per timer pulse, more than 0
 grep 'QRT reader' build/serial.log                   # reader1 got seq=1, reader2 and reader3 got []
 scripts/demo.sh kvm rmrestart
 grep -c 'result=PASS' build/serial.log               # 3, one per case that must pass
@@ -556,15 +548,14 @@ If a count differs, read the lines around it before changing code.
 
 ### Not measured
 
-The logs have one-second clock stamps at most. The chapter makes no claim about latency, recovery time or throughput. The QNX SDP 8.0 non-commercial license restricts publishing performance results, and QEMU timings would not describe QNX on hardware.
+The chapter publishes no numbers measured on QNX: no times, delays or counts from a run, and no logs from one. The QNX SDP 8.0 non-commercial license (section 4.4(i)) does not allow publishing the results of a performance or functional evaluation of the software without approval, and QEMU would not describe QNX on hardware anyway.
 
 ### What a failure looks like
 
-`rmrestart_check.py` prints one line per `RMR begin`. If a round is missing, the line names it and the last line is `FAIL` (exit code 1). This is the check run on `evidence/serial_rmrestart_kvm.log` with the round 2 line of the adopted case removed:
+`rmrestart_check.py` prints one line per `RMR begin`. If a round is missing, the line names it and the last line is `FAIL` (exit code 1). This is the check run on the made-up `docs/examples/round_missing_example.log` (the example above with round 2 of the adopted case removed):
 
 ```text
 /dev/qnxres: start=launched rounds=3/3 ok
-/dev/qnxres: start=launched rounds=2/2 ok
 /dev/qnxres: start=adopted rounds=1/2 rounds missing: [2]
 /dev/rmr_never: start=fail rounds=0/1 failed as expected
 FAIL
@@ -579,15 +570,17 @@ scripts/demo.sh kvm faults
 python3 tools/rmrestart_triage.py build/serial.log --match-injected
 ```
 
+On the made-up example `docs/examples/faults_example.log` (same shape, not from a QNX run):
+
 ```text
 run 1 /dev/qnxres start=launched: ok
-run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
-run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
-run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 8)
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 12)
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 16)
 PASS: every injected fault named, every other run ok
 ```
 
-(Each failed run is followed by `seen`, `check` and `injected` lines, left out here; the line numbers are those of `evidence/serial_faults_kvm.log`.) Run 2 starts `qnxres` twice, so the path stays after one owner is killed. Run 3 restarts with `true`, which registers nothing. Run 4 runs `rmrestart` as uid 100 against a server owned by root, so `kill` fails.
+(Each failed run is followed by `seen`, `check` and `injected` lines, left out here.) Run 2 starts `qnxres` twice, so the path stays after one owner is killed. Run 3 restarts with `true`, which registers nothing. Run 4 runs `rmrestart` as uid 100 against a server owned by root, so `kill` fails.
 
 Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'result=PASS' line; rounds missing: [1]`. A log that cannot be opened gives `cannot read log: ...` and exit code 2.
 
@@ -595,7 +588,7 @@ Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'resul
 
 - `qcc not found: run 'source <SDP>/qnxsdp-env.sh' first` (exit code 3 from `scripts/build.sh`): source the script in the same shell that runs `demo.sh`.
 - `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse`, `faults` or `tick`.
-- QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`. The `evidence/*_tcg*.log` files are TCG runs of the same demos.
+- QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`.
 - `build/serial.log` stops early and `qemu exit 124` is printed: `timeout 420` in `scripts/run_qemu.sh` stopped QEMU before the guest finished. TCG is slower than KVM; raise the number if your host needs more time.
 - To stop a run by hand, press Ctrl-C. `run_qemu.sh` starts QEMU with `-monitor none` and `signal=off`, so Ctrl-A X does nothing; `timeout` still ends it after 420 seconds.
 - `RMR begin ... start=fail`: the command given to `rmrestart` never registered the path. Run the command by hand in the guest and check `ls /dev` before adding it to the boot script.

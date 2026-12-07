@@ -9,7 +9,7 @@ On QNX, drivers and services are user processes called resource managers. Each o
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
 - `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
-Policy on numbers: numbers measured by running on QNX (times, delays, and counts such as late beats) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing the results of a performance or functional evaluation of the software without written approval from BlackBerry. The logs quoted below are shown for the pass or fail they give and the step that failed.
+Policy on numbers: numbers measured by running on QNX (times, delays, and counts such as late beats) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing the results of a performance or functional evaluation of the software without written approval from BlackBerry. For the same reason, this page shows no log from a QNX run: every log below is a made-up example in `docs/examples/` that shows the format, and the tool output under it is what the tools print for that example.
 
 ## From a failed CI run to the timeline
 
@@ -40,13 +40,12 @@ python3 tools/rmrestart_check.py serial.log --need /dev/mydev    # pipeline, aft
 
 Each file in `tests/logs` is the real KVM log with one field changed. `tests/test_rmrestart_check.py` checks that the host check exits 1 on each and names the failed round.
 
-For example, a change to the boot script that starts the driver twice passes the driver's unit tests. After the kill, the second copy still serves the path, so `rmrestart` cannot see it go and prints `gone=no`. With that field changed in round 2 of the adopted case, the host check prints:
+For example, a change to the boot script that starts the driver twice passes the driver's unit tests. After the kill, the second copy still serves the path, so `rmrestart` cannot see it go and prints `gone=no`. On a made-up log in that shape (`docs/examples/name_not_gone_example.log`), the host check prints:
 
 ```text
-$ python3 tools/rmrestart_check.py tests/logs/bad_rmr_name_not_gone.log --need /dev/qnxres --expect-fail /dev/rmr_never
+$ python3 tools/rmrestart_check.py docs/examples/name_not_gone_example.log --need /dev/qnxres --expect-fail /dev/rmr_never
 /dev/qnxres: start=launched rounds=3/3 ok
-/dev/qnxres: start=launched rounds=2/2 ok
-/dev/qnxres: start=adopted rounds=2/2 round 2: gone failed
+/dev/qnxres: start=adopted rounds=2/2 round 2: gone failed; round 2: back failed; round 2: new owner failed; round 2: open failed; no 'result=PASS' line
 /dev/rmr_never: start=fail rounds=0/1 failed as expected
 FAIL
 ```
@@ -55,19 +54,18 @@ FAIL
 
 `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
 
-One run of `scripts/demo.sh kvm pulse` on QNX 8.0 under QEMU/KVM printed this (`evidence/serial_pulse_kvm.log`; the leading time is the guest clock, one second resolution):
+`scripts/demo.sh kvm pulse` runs `rmrestart` with a heartbeat in the same guest. The lines look like this (made-up example, `docs/examples/pulse_example.log`; pids and counts are invented):
 
 ```text
-16:14:44 RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
-16:14:45 RMR round=1 path=/dev/qnxres owner=315415 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=339991 open=ok
-16:14:45 RMR round=2 path=/dev/qnxres owner=339991 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=364567 open=ok
-16:14:45 RMR done path=/dev/qnxres rounds=2 result=PASS
-16:14:46 QNXMON hb seq=1
-16:14:48 QNXMON hb seq=2
-16:14:50 QNXMON hb seq=3
+RMR begin path=/dev/qnxres rounds=2 start=launched polls=1
+RMR round=1 path=/dev/qnxres owner=1001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1002 open=ok
+RMR round=2 path=/dev/qnxres owner=1002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1003 open=ok
+RMR done path=/dev/qnxres rounds=2 result=PASS
+QNXMON hb seq=1
+QNXMON hb seq=2
 ```
 
-Each round has a new owner pid: the old server was killed and a new process registered `/dev/qnxres`. The `QNXMON hb` lines come from `qnxmon_pulse`, a timer-pulse heartbeat that runs in the same guest. In this run its first line came after the restart rounds had finished, and it does not decide the result. The log carries second-level times only, and this repository publishes no recovery-time figure.
+A passing round has a new owner pid: the old server was killed and a new process registered `/dev/qnxres`. The `QNXMON hb` lines come from `qnxmon_pulse`, a timer-pulse heartbeat in the same guest; they do not decide the result.
 
 ## Does the rest of the system keep its schedule during a restart?
 
@@ -123,11 +121,11 @@ echo $?                             # 0 = PASS
 
 Use `tcg` instead of `kvm` if the host has no hardware virtualization. `scripts/run_qemu.sh` stops QEMU after 420 seconds if the guest has not finished.
 
-The script builds five programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) `scripts/demo.sh kvm pulse` (the run shown above), `scripts/demo.sh kvm faults` (three broken set-ups, checked with `tools/rmrestart_triage.py`) and `scripts/demo.sh kvm tick` (the periodic task during restarts; its counts are printed on your machine and not published here).
+The script builds five programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) `scripts/demo.sh kvm pulse` (rmrestart with a heartbeat), `scripts/demo.sh kvm faults` (three broken set-ups, checked with `tools/rmrestart_triage.py`) and `scripts/demo.sh kvm tick` (the periodic task during restarts; its counts are printed on your machine and not published here).
 
-Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py` and `python3 tests/test_rmrestart_triage.py` need only Python. One real KVM log must pass and the edited copies must fail.
+Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py`, `python3 tests/test_rmrestart_triage.py` and `python3 tests/test_rmrestart_explain.py` need only Python (the last one uses a stand-in for the model). One real KVM log must pass and the edited copies must fail.
 
-In CI: `.github/workflows/host-checks.yml` runs these three tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed; `.github/workflows/qemu-selfhosted.yml` is that job.
+In CI: `.github/workflows/host-checks.yml` runs these four tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed; `.github/workflows/qemu-selfhosted.yml` is that job.
 
 ## Fault injection and recovery: rmrestart
 
@@ -155,28 +153,17 @@ Waits are polls of 50 ms, up to 200. The output counts polls and prints no timin
 /data/rmrestart -n 1 /dev/rmr_never sleep 30                  # negative control: must FAIL
 ```
 
-The serial log of the third case and the negative control (`evidence/serial_rmrestart_kvm.log`, run on 2026-12-01 from a fresh copy of this repository):
+A passing run of these cases has lines like the made-up example in `docs/examples/rmrestart_example.log` (one launched case, one adopted case and the negative control; pids and counts are invented). The host check on that example:
 
 ```text
-RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
-RMR round=1 path=/dev/qnxres owner=380946 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=462868 open=ok
-RMR round=2 path=/dev/qnxres owner=462868 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=479252 open=ok
-RMR done path=/dev/qnxres rounds=2 result=PASS
-RMR launcher check: qnxres processes: 1
-RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
-RMR done path=/dev/rmr_never rounds=0 result=FAIL
-```
-
-The owner pid changes every round, and only one `qnxres` is left running. The host check:
-
-```text
-$ python3 tools/rmrestart_check.py evidence/serial_rmrestart_kvm.log --need /dev/qnxres --expect-fail /dev/rmr_never
+$ python3 tools/rmrestart_check.py docs/examples/rmrestart_example.log --need /dev/qnxres --expect-fail /dev/rmr_never
 /dev/qnxres: start=launched rounds=3/3 ok
-/dev/qnxres: start=launched rounds=2/2 ok
 /dev/qnxres: start=adopted rounds=2/2 ok
 /dev/rmr_never: start=fail rounds=0/1 failed as expected
 PASS
 ```
+
+On QNX the boot script also prints how many `qnxres` processes are left after the adopted case, so a launcher that leaves a second server behind shows up.
 
 To test your own driver, add one line to the boot script of your QEMU image, for example `/data/rmrestart -n 3 /dev/mydev /data/mydriver -o opt` (copy the command line from `pidin -F '%A'` if the system starts it). Then run `tools/rmrestart_check.py --need /dev/mydev` on the serial log in your pipeline.
 
@@ -186,31 +173,51 @@ When a round fails, `rmrestart` stops at the first failed step, so every later f
 
 Generated faults. `--mutate GOOD_LOG OUT_DIR` takes a log whose runs pass and writes one log per run, round and class, each with the line `rmrestart` would print when that step fails, plus logs cut off in the middle of a run. `--selftest` checks that `rmrestart_check.py` fails every one of them and that triage names the class that was written in. On `evidence/serial_rmrestart_kvm.log` this gives 54 logs, and all 54 agree. CI runs it in `tests/test_rmrestart_triage.py`.
 
-Faults on QNX. `scripts/demo.sh kvm faults` boots `image/post_start_faults.custom`, which runs `rmrestart` on one working set-up and three broken ones, each announced by an `RMR fault-case` line. From `evidence/serial_faults_kvm.log` (QNX 8.0 in QEMU with KVM, 2026-12-07):
+Faults on QNX. `scripts/demo.sh kvm faults` boots `image/post_start_faults.custom`, which runs `rmrestart` on one working set-up and three broken ones (the driver started twice, a restart command that starts nothing, `rmrestart` running as uid 100 against a root server), each announced by an `RMR fault-case` line, and runs triage with `--match-injected`. The made-up example `docs/examples/faults_example.log` has the same shape:
 
 ```text
 RMR fault-case name_not_gone: the boot script starts qnxres twice
-RMR servers before: qnxres processes: 2
-RMR round=1 path=/dev/qnxres owner=323603 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=2001 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
 RMR fault-case not_back: the restart command does not start the server
-RMR round=1 path=/dev/qnxres owner=655378 kill_rc=0 dead=yes gone=yes back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=3001 kill_rc=0 dead=yes gone=yes back=no back_polls=-1 new_owner=-1 open=fail
 RMR fault-case kill_failed: rmrestart runs as uid 100, the server as root
-RMR round=1 path=/dev/qnxres owner=696338 kill_rc=-1 dead=no gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=4001 kill_rc=-1 dead=no gone=no back=no back_polls=-1 new_owner=-1 open=fail
 ```
 
 ```text
-$ python3 tools/rmrestart_triage.py evidence/serial_faults_kvm.log --match-injected
+$ python3 tools/rmrestart_triage.py docs/examples/faults_example.log --match-injected
 run 1 /dev/qnxres start=launched: ok
-run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 8)
     seen:  PATH still resolved after its owner died
     check: another process also registered PATH, for example a boot script that starts the driver twice
     injected: name_not_gone
-run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
-run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 12)
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 16)
 PASS: every injected fault named, every other run ok
 ```
 
-(The `seen` and `check` lines of runs 3 and 4 are left out here.) `survived_kill` and `same_owner` were not produced on QNX; they are covered only by the generated logs.
+(The `seen` and `check` lines of runs 3 and 4 are left out here.) `survived_kill` and `same_owner` are covered only by the generated logs.
+
+## Pointing at the boot-script line: rmrestart_explain.py (local model)
+
+Triage names the failed step, but not the line of your boot script that caused it. `tools/rmrestart_explain.py` gives a local language model the fault class from triage, the RMR lines of the failed run, and the boot-script lines that set up that run (from the previous `rmrestart` call to this one), and asks which line is the cause. The class always comes from the rules. The answer must be JSON with a line number from that block, or it is rejected.
+
+```sh
+python3 tools/rmrestart_explain.py build/serial.log image/post_start_faults.custom \
+    --llm-cmd "python3 tools/local_llm.py <MODEL_DIR>"
+```
+
+`tools/local_llm.py` runs a model from a local folder with Hugging Face `transformers`; nothing is sent over the network. Any command that reads a prompt on stdin and prints an answer works as `--llm-cmd`. The prompt holds only rmrestart's own RMR lines and the boot-script lines, no other console output.
+
+`tests/eval_explain.py` measures it on 13 failed runs: the three broken set-ups of the faults demo with their RMR lines from QNX (the `echo` lines that name each fault are removed first) and ten boot scripts written for the test, with distractor lines, a shell variable, `nice` and `su`. Each synthetic script is paired with the RMR lines of a real run of the same class. With Qwen2.5-1.5B-Instruct (Apache-2.0) on a laptop:
+
+| | correct line |
+|---|---|
+| baseline: always the `rmrestart` call line | 8 of 13 |
+| model, first prompt | 10 of 13 (QNX runs: 1 of 3) |
+| model, prompt that says what the call line holds | 10 of 13 (QNX runs: 3 of 3) |
+
+The second prompt was tuned on the same 13 cases, so it is not a held-out score. Both prompts beat the baseline only on `name_not_gone`, where the cause is an earlier line that starts the driver a second time. The model also writes a cause and a next step, but with this 1.5B model those sentences were often wrong (for a restart command of `true`, it suggested more rounds), so the text report prints only the chosen line next to the rule text; the sentences stay in `--json`. Results: `tests/results/explain_eval_qwen1.5b_1207.json`.
 
 ## qnxres: the reference resource manager and supervisor
 
@@ -231,8 +238,8 @@ src/qnxmon_pulse.c                heartbeat driven by a timer pulse (ChannelCrea
 src/qnxtick.c                     periodic task on a timer pulse at a chosen priority; counts late beats
 image/post_start*.custom          boot scripts for the six demos
 scripts/                          build.sh, run_qemu.sh, demo.sh
-tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py; rmrestart_triage.py (fault classes, generated faults)
-tests/                            checker and triage tests (3 real logs, 11 edited copies, 2 constructed qnxtick logs)
+tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py; rmrestart_triage.py (fault classes, generated faults); rmrestart_explain.py and local_llm.py (boot-script line from a local model)
+tests/                            checker and triage tests (3 real logs, 11 edited copies, 2 constructed qnxtick logs); eval_explain.py and results/
 evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM), 2026-12-07 (faults KVM)
 docs/codelab.md                   tutorial
 docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
