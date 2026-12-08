@@ -26,7 +26,7 @@ QNX SDP 8.0 does not run on macOS.
 Get the code and check the tools in the shell you will build from:
 
 ```sh
-git clone <URL of this repository>
+# clone this repository (the link is on the Devpost page and the GitHub page you are reading), then:
 cd qnx-resmgr-restart-test
 source <SDP 8.0>/qnxsdp-env.sh
 command -v qcc mkqnximage qemu-system-x86_64   # three paths
@@ -536,7 +536,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 ### Run it and compare
 
 ```sh
-scripts/demo.sh kvm timeout
+scripts/demo.sh tcg timeout
 grep -c 'QRT pulse ticks' build/serial.log           # one line per timer pulse, more than 0
 grep 'QRT reader' build/serial.log                   # reader1 got seq=1, reader2 and reader3 got []
 scripts/demo.sh kvm rmrestart
@@ -587,7 +587,7 @@ Asking the control to pass (`--need /dev/rmr_never`) also fails, with `no 'resul
 ## Troubleshooting
 
 - `qcc not found: run 'source <SDP>/qnxsdp-env.sh' first` (exit code 3 from `scripts/build.sh`): source the script in the same shell that runs `demo.sh`.
-- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse`, `faults` or `tick`.
+- `unknown demo: ...` (exit code 2): the second argument must be `restart`, `timeout`, `rmrestart`, `pulse`, `faults`, `tick` or `client`.
 - QEMU fails with `-enable-kvm`, or `/dev/kvm` does not exist: use `tcg`.
 - `build/serial.log` stops early and `qemu exit 124` is printed: `timeout 420` in `scripts/run_qemu.sh` stopped QEMU before the guest finished. TCG is slower than KVM; raise the number if your host needs more time.
 - To stop a run by hand, press Ctrl-C. `run_qemu.sh` starts QEMU with `-monitor none` and `signal=off`, so Ctrl-A X does nothing; `timeout` still ends it after 420 seconds.

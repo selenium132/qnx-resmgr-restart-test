@@ -1,5 +1,5 @@
 #!/bin/bash
-# One command: build, boot, check. Usage: scripts/demo.sh [kvm|tcg] [restart|timeout|rmrestart|pulse|faults|tick]
+# One command: build, boot, check. Usage: scripts/demo.sh [kvm|tcg] [restart|timeout|rmrestart|pulse|faults|tick|client]
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEMO="${2:-restart}"

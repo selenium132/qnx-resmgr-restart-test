@@ -2,7 +2,7 @@
 
 Restart tests for QNX 8.0 resource managers. Kill the process that serves a path inside QEMU, and get a pass/fail answer on the host about whether the service came back.
 
-On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test that a CI pipeline can run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner.
+On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test you run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner. A workflow for a self-hosted runner is included but has not run.
 
 - `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
 - `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart.
@@ -236,7 +236,7 @@ src/qnxres_timeout.c              second resource manager: delayed replies, a pu
 src/qnxres_waitq.h                wait queue used by qnxres_timeout.c
 src/qnxmon_pulse.c                heartbeat driven by a timer pulse (ChannelCreate, ConnectAttach, SIGEV_PULSE_INIT, MsgReceive)
 src/qnxtick.c                     periodic task on a timer pulse at a chosen priority; counts late beats
-image/post_start*.custom          boot scripts for the six demos
+image/post_start*.custom          boot scripts for the demos
 scripts/                          build.sh, run_qemu.sh, demo.sh
 tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py; rmrestart_triage.py (fault classes, generated faults); rmrestart_explain.py and local_llm.py (boot-script line from a local model)
 tests/                            checker and triage tests (3 real logs, 11 edited copies, 2 constructed qnxtick logs); eval_explain.py and results/
