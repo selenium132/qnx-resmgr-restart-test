@@ -8,8 +8,6 @@ Try it in three steps (QNX SDP 8.0, QEMU, no hardware; details under Reproduce):
 2. `scripts/demo.sh kvm client`, which builds, boots, kills the server while a client reads, and runs the host check. Exit code 0 is PASS.
 3. Compare `build/serial.log` with `docs/kill_to_pass_1209.svg`: kill, the client's read fails, a new process serves the path, the client reads again.
 
-![SIGKILL, restart, client PASS](docs/kill_to_pass_1209.svg)
-
 On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test you run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner. A workflow for a self-hosted runner is included but has not run.
 
 - `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
