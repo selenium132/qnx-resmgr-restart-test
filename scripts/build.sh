@@ -20,7 +20,8 @@ case "$DEMO" in
   pulse)     SNIPPET="$ROOT/image/post_start_pulse.custom" ;;
   faults)    SNIPPET="$ROOT/image/post_start_faults.custom" ;;
   tick)      SNIPPET="$ROOT/image/post_start_tick.custom" ;;
-  *) echo "unknown demo: $DEMO (restart|timeout|rmrestart|pulse|faults|tick)"; exit 2 ;;
+  client)    SNIPPET="$ROOT/image/post_start_client.custom" ;;
+  *) echo "unknown demo: $DEMO (restart|timeout|rmrestart|pulse|faults|tick|client)"; exit 2 ;;
 esac
 command -v qcc >/dev/null || { echo "qcc not found: run 'source <SDP>/qnxsdp-env.sh' first"; exit 3; }
 : > "$B/qcc_warnings.txt"

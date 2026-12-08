@@ -1,0 +1,44 @@
+echo QCL_BEGIN
+uname -a
+/data/qnxres_timeout &
+sleep 2
+ls /dev/qnxres
+# A client that keeps reading. It opens /dev/qnxres again on every attempt, so it reconnects after a server restart.
+# Every attempt logs a start line and a result line, both with the guest time.
+rm -f /tmp/qcl_stop
+(
+  n=0
+  while [ ! -e /tmp/qcl_stop ]; do
+    n=$((n+1))
+    echo "QCL attempt=$n start t=$(date +%H:%M:%S)"
+    # one line per attempt: the reply is a single line, so read it once with dd bs=18 count=1, the exact length of 'QNXRES tick seq=1' + newline: a shorter bs makes the reply too big for the buffer (Invalid exchange), a longer bs makes dd wait for a second read (cat would wait for EOF, the sh read builtin reads one byte at a time)
+    rm -f /tmp/qcl.out; dd if=/dev/qnxres of=/tmp/qcl.out bs=18 count=1 2> /tmp/qcl.err
+    if [ -s /tmp/qcl.out ]; then
+      L=$(cat /tmp/qcl.out)
+      echo "QCL attempt=$n read=ok t=$(date +%H:%M:%S) got=[$L]"
+    else
+      echo "QCL attempt=$n read=fail t=$(date +%H:%M:%S) err=[$(cat /tmp/qcl.err)]"
+      sleep 1
+    fi
+  done
+  echo "QCL client stopped attempts=$n"
+) &
+CL=$!
+sleep 1
+echo "QCL phase=client_reading t=$(date +%H:%M:%S)"
+/data/rmrestart -n 1 /dev/qnxres /data/qnxres_timeout
+echo "QCL phase=supervisor_done rc=$? t=$(date +%H:%M:%S)"
+sleep 2
+echo "QCL phase=wake_client t=$(date +%H:%M:%S)"
+echo "tick all" > /dev/qnxres
+echo "QCL wake write rc=$? t=$(date +%H:%M:%S)"
+sleep 2
+touch /tmp/qcl_stop
+echo "tick all" > /dev/qnxres
+echo "QCL stop write rc=$?"
+sleep 2
+slay -f qnxres_timeout
+sleep 1
+echo "QCL phase=end"
+echo QCL_END
+shutdown

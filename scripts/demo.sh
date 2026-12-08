@@ -13,4 +13,5 @@ case "$DEMO" in
                --need /dev/qnxres --expect-fail /dev/rmr_never ;;
   faults)    python3 "$ROOT/tools/rmrestart_triage.py" "$ROOT/build/serial.log" --match-injected ;;
   tick)      python3 "$ROOT/tools/rmrestart_check.py" "$ROOT/build/serial.log" --need /dev/qnxres --tick ;;
+  client)    python3 "$ROOT/tools/qnxres_client_check.py" "$ROOT/build/serial.log" ;;
 esac

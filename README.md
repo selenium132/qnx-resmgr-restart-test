@@ -121,7 +121,7 @@ echo $?                             # 0 = PASS
 
 Use `tcg` instead of `kvm` if the host has no hardware virtualization. `scripts/run_qemu.sh` stops QEMU after 420 seconds if the guest has not finished.
 
-The script builds five programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) `scripts/demo.sh kvm pulse` (rmrestart with a heartbeat), `scripts/demo.sh kvm faults` (three broken set-ups, checked with `tools/rmrestart_triage.py`) and `scripts/demo.sh kvm tick` (the periodic task during restarts; its counts are printed on your machine and not published here).
+The script builds five programs with `qcc`, makes an image with `mkqnximage`, boots it, and runs `tools/rmrestart_check.py` on `build/serial.log`. Other demos: `scripts/demo.sh kvm` (the `qnxres` supervisor), `scripts/demo.sh tcg timeout` (delayed replies) `scripts/demo.sh kvm pulse` (rmrestart with a heartbeat), `scripts/demo.sh kvm faults` (three broken set-ups, checked with `tools/rmrestart_triage.py`) and `scripts/demo.sh kvm tick` (the periodic task during restarts; its counts are printed on your machine and not published here), and `scripts/demo.sh kvm client` (a client that keeps reading `/dev/qnxres` while `rmrestart` kills the server; `tools/qnxres_client_check.py` checks the order of events and prints no times).
 
 Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py`, `python3 tests/test_rmrestart_triage.py` and `python3 tests/test_rmrestart_explain.py` need only Python (the last one uses a stand-in for the model). One real KVM log must pass and the edited copies must fail.
 
@@ -256,7 +256,7 @@ Not checked:
 - More than 3 rounds
 - Services that ship with QNX (no results for them are published here; run `rmrestart` on them in your own image)
 - Whether the heartbeat in `qnxmon_pulse` notices a kill. It prints a heartbeat per pulse and one line per process; the evidence log keeps only the heartbeat lines, because the per-process lines list services shipped with QNX
-- Open clients during an `rmrestart` kill (only `qnxres_timeout` tests a client killed while it waits)
+- Open clients during an `rmrestart` kill: `demo.sh client` checks one client that keeps reading through one kill, in QEMU only; `qnxres_timeout` tests a client killed while it waits
 - Resource managers that serve several paths: `rmrestart` checks one path per run
 
 No speed or timing figures are published.
