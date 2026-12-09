@@ -570,13 +570,13 @@ scripts/demo.sh kvm faults
 python3 tools/rmrestart_triage.py build/serial.log --match-injected
 ```
 
-On the made-up example `docs/examples/faults_example.log` (same shape, not from a QNX run):
+On the log from a QNX 8.0 KVM run (`evidence/serial_faults_kvm.log`):
 
 ```text
 run 1 /dev/qnxres start=launched: ok
-run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 8)
-run 3 /dev/qnxres start=adopted: not_back round 1 (log line 12)
-run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 16)
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
 PASS: every injected fault named, every other run ok
 ```
 
