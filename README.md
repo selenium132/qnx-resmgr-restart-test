@@ -22,7 +22,7 @@ Policy on numbers: performance numbers measured by running on QNX (times, delays
 1. The pipeline runs `scripts/demo.sh kvm rmrestart` on QEMU and saves the serial console log.
 2. `python3 tools/rmrestart_check.py <log> --need /dev/qnxres --expect-fail /dev/rmr_never` prints `FAIL` and names the round and the field that failed, such as `round 2: gone failed`. The exit code is 1, so the pipeline stops on that commit.
 3. `python3 tools/rmrestart_triage.py <log> --expect-fail /dev/rmr_never` names the first step that failed, such as `name_not_gone round 2`, with the log line and where to look (see "Naming the fault" below).
-4. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_1206.svg` shows which part runs on the host, in QEMU and in the guest.
+4. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_v2.png` and `docs/architecture_1206.svg` show which part runs on the host, in QEMU and in the guest.
 
 `.github/workflows/qemu-selfhosted.yml` holds steps 1 to 3 for a self-hosted runner with QNX SDP 8.0 and keeps the serial log as an artifact. It is started by hand, and it has not run, because this repository has no such runner. `.github/workflows/host-checks.yml` runs the host-only checks on every push.
 
@@ -260,6 +260,8 @@ docs/codelab.md                   tutorial
 docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
 docs/architecture_1206.svg        host, QEMU and the QNX guest
 docs/kill_to_pass_1209.svg        kill, restart, client PASS in log order (from the client demo log)
+docs/architecture_v2.png          one-picture overview: kill, read fails, new server, read again
+docs/kill_replay_v1.mp4           69 s silent replay of the client demo log, ending with the host check PASS
 ```
 
 Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all five programs, 2026-12-07), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.
