@@ -15,7 +15,7 @@ On QNX, drivers and services are user processes called resource managers. Each o
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
 - `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
-Policy on numbers: performance numbers measured by running on QNX (times, delays, counts such as late beats, and comparisons with components that ship with QNX) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing "the results of any performance or functional evaluation of the Software" without written approval from BlackBerry. The hackathon rules ask for the opposite kind of material: the repository "must show that the project genuinely builds for or runs on QNX 8.0", the demonstration video must be "publicly visible on YouTube", and evidence of QNX use may include "a demonstration running on QNX 8.0" (Official Rules, Project Requirements); they also say that "use of the developer tools will be subject to the license agreement related thereto". So `evidence/` keeps serial logs that show our own programs running on QNX 8.0, and this page shows made-up example logs in `docs/examples/` (the tool output under each is what the tools print for that example).
+Policy on numbers: performance numbers measured by running on QNX (times, delays, counts such as late beats, and comparisons with components that ship with QNX) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing "the results of any performance or functional evaluation of the Software" without written approval from BlackBerry. The hackathon rules ask for the opposite kind of material: the repository "must show that the project genuinely builds for or runs on QNX 8.0", the demonstration video must be "publicly visible on YouTube", and evidence of QNX use may include "a demonstration running on QNX 8.0" (Official Rules, Project Requirements); they also say that "use of the developer tools will be subject to the license agreement related thereto". So `evidence/` keeps serial logs that show our own programs running on QNX 8.0, and this page shows one excerpt from those logs without times, plus a made-up pulse example in `docs/examples/`.
 
 ## From a failed CI run to the timeline
 
@@ -46,15 +46,24 @@ python3 tools/rmrestart_check.py serial.log --need /dev/mydev    # pipeline, aft
 
 Each file in `tests/logs` is the real KVM log with one field changed. `tests/test_rmrestart_check.py` checks that the host check exits 1 on each and names the failed round.
 
-For example, a change to the boot script that starts the driver twice passes the driver's unit tests. After the kill, the second copy still serves the path, so `rmrestart` cannot see it go and prints `gone=no`. On a made-up log in that shape (`docs/examples/name_not_gone_example.log`), the host check prints:
+Before and after, from one real KVM run on QNX 8.0 (`evidence/serial_faults_kvm.log`, lines copied unchanged). The first case is the restart working. The other three each have one fault added to the image, and the same kill is run:
+
+| Case | `rmrestart` result line | Round 1 of the log |
+|---|---|---|
+| Nothing wrong | `result=PASS` | `gone=yes back=yes ... new_owner=294931 open=ok` |
+| Boot script starts the server twice | `result=FAIL` | `gone=no back=no ... new_owner=-1 open=fail` |
+| Restart command does not start the server | `result=FAIL` | `gone=yes back=no ... new_owner=-1 open=fail` |
+| Killer runs as uid 100, server as root | `result=FAIL` | `kill_rc=-1 dead=no gone=no ...` |
 
 ```text
-$ python3 tools/rmrestart_check.py docs/examples/name_not_gone_example.log --need /dev/qnxres --expect-fail /dev/rmr_never
-/dev/qnxres: start=launched rounds=3/3 ok
-/dev/qnxres: start=adopted rounds=2/2 round 2: gone failed; round 2: back failed; round 2: new owner failed; round 2: open failed; no 'result=PASS' line
-/dev/rmr_never: start=fail rounds=0/1 failed as expected
-FAIL
+RMR fault-case name_not_gone: the boot script starts qnxres twice
+RMR servers before: qnxres processes: 2
+RMR begin path=/dev/qnxres rounds=2 start=adopted owner=323603
+RMR round=1 path=/dev/qnxres owner=323603 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR done path=/dev/qnxres rounds=2 result=FAIL
 ```
+
+On this log, `python3 tools/rmrestart_triage.py evidence/serial_faults_kvm.log` prints `name_not_gone round 1 (log line 15)` for that case, `not_back round 1` and `kill_failed round 1` for the other two, and `rmrestart_check.py` exits 1. The log has no times; it shows which step failed, not how long anything took.
 
 ## What happens
 
