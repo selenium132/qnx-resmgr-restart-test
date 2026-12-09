@@ -10,6 +10,12 @@ Try it in three steps (QNX SDP 8.0, QEMU, no hardware; details under Reproduce):
 
 On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test you run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner. A workflow for a self-hosted runner is included but has not run.
 
+Design basis:
+
+- Detecting that a service died and bringing it back is done by the QNX microkernel and the processes around it: a resource manager is a separate process with its own address space, its path is registered by `resmgr_attach`, and timers reach it as pulses. The test kills and restarts it from outside and passes or fails on that, with no model involved.
+- The pass or fail answer comes from exit codes and log fields, so the same log gives the same answer every time.
+- A language model appears only in `tools/rmrestart_explain.py`. It is optional, runs on a local model, and only points at the boot-script line after triage has named the fault. It is not in the pass or fail path.
+
 - `src/rmrestart.c` takes the path and the start command of the resource manager under test: `rmrestart PATH CMD [ARGS...]`. It has run on the two resource managers in this repository.
 - `src/qnxres.c` is a small reference resource manager with a supervisor that also checks reads before and after each restart.
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
@@ -24,7 +30,7 @@ Policy on numbers: performance numbers measured by running on QNX (times, delays
 3. `python3 tools/rmrestart_triage.py <log> --expect-fail /dev/rmr_never` names the first step that failed, such as `name_not_gone round 2`, with the log line and where to look (see "Naming the fault" below).
 4. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_v2.png` and `docs/architecture_1206.svg` show which part runs on the host, in QEMU and in the guest.
 
-`.github/workflows/qemu-selfhosted.yml` holds steps 1 to 3 for a self-hosted runner with QNX SDP 8.0 and keeps the serial log as an artifact. It is started by hand, and it has not run, because this repository has no such runner. `.github/workflows/host-checks.yml` runs the host-only checks on every push.
+`.github/workflows/qemu-selfhosted.yml` holds steps 1 to 3 for a self-hosted runner with QNX SDP 8.0 and keeps the serial log as an artifact. It is started by hand, and it has not run, because this repository has no such runner. `.github/workflows/host-checks.yml` runs the host-only checks on every push: the C sources with `-Wall -Wextra -Werror` (syntax only, against declarations in `tests/stubs/` because the QNX headers are not on the runner), the unit tests, and the format check of the real serial logs in `evidence/`.
 
 ## Who runs it, and what it catches
 
@@ -140,7 +146,7 @@ The script builds five programs with `qcc`, makes an image with `mkqnximage`, bo
 
 Check without QNX: `python3 tests/test_rmrestart_check.py`, `python3 tests/test_qnxres_check.py`, `python3 tests/test_rmrestart_triage.py` and `python3 tests/test_rmrestart_explain.py` need only Python (the last one uses a stand-in for the model). One real KVM log must pass and the edited copies must fail.
 
-In CI: `.github/workflows/host-checks.yml` runs these four tests and the host check of `evidence/serial_rmrestart_kvm.log` on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed; `.github/workflows/qemu-selfhosted.yml` is that job.
+In CI: `.github/workflows/host-checks.yml` runs the C warning check (`tests/lint_c.sh`), these four tests and the format check of the real logs (`tests/test_real_logs.sh`) on GitHub-hosted runners. The QEMU step needs a runner with QNX SDP 8.0 installed; `.github/workflows/qemu-selfhosted.yml` is that job.
 
 ## Fault injection and recovery: rmrestart
 

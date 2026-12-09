@@ -26,7 +26,7 @@ QNX SDP 8.0 does not run on macOS.
 Get the code and check the tools in the shell you will build from:
 
 ```sh
-# clone this repository (the link is on the Devpost page and the GitHub page you are reading), then:
+git clone <URL of this repository>   # the link is on the Devpost page
 cd qnx-resmgr-restart-test
 source <SDP 8.0>/qnxsdp-env.sh
 command -v qcc mkqnximage qemu-system-x86_64   # three paths
@@ -397,12 +397,12 @@ DEMO_END
 
 ## 4. Check it on the host
 
-Run `qnxres_check.py` on the serial log. On the made-up example it prints:
+Run `qnxres_check.py` on the serial log. This step needs only Python 3, so you can try it before installing QNX: `evidence/serial_kvm.log` is a log from a QNX 8.0 KVM run kept in this repository. On it the script prints:
 
 ```text
-$ python3 tools/qnxres_check.py docs/examples/qnxres_example.log
-round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=1
-round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=1
+$ python3 tools/qnxres_check.py evidence/serial_kvm.log
+round 1: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
+round 2: kill=ok gone=ok back=ok fresh=ok reset=ok attempts=2
 seektest: ok
 supervise done: yes
 PASS
