@@ -472,28 +472,44 @@ Build it with the other programs and boot the image that runs `image/post_start_
 scripts/demo.sh kvm rmrestart
 ```
 
-The boot script runs `rmrestart` on the two resource managers from this codelab, then on a server it did not start: the boot script starts `qnxres --serve` in the background, and `rmrestart` restarts it with a launcher that puts the new server in the background and exits, as many drivers do. That run's first line says `start=adopted`. A made-up example of the format (`docs/examples/rmrestart_example.log`, not from a QNX run, pids and counts invented):
+The boot script runs `rmrestart` on the two resource managers from this codelab, then on a server it did not start: the boot script starts `qnxres --serve` in the background, and `rmrestart` restarts it with a launcher that puts the new server in the background and exits, as many drivers do. That run's first line says `start=adopted`. The output of a KVM run (`evidence/serial_rmrestart_kvm.log`):
 
 ```text
-RMR begin path=/dev/qnxres rounds=3 start=launched polls=1
-RMR round=1 path=/dev/qnxres owner=1001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1002 open=ok
-RMR round=2 path=/dev/qnxres owner=1002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1003 open=ok
-RMR round=3 path=/dev/qnxres owner=1003 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1004 open=ok
+RMR begin path=/dev/qnxres rounds=3 start=launched polls=2
+RMR round=1 path=/dev/qnxres owner=294931 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=303123 open=ok
+RMR round=2 path=/dev/qnxres owner=303123 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=311315 open=ok
+RMR round=3 path=/dev/qnxres owner=311315 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=319507 open=ok
 RMR done path=/dev/qnxres rounds=3 result=PASS
-RMR begin path=/dev/qnxres rounds=2 start=adopted owner=2001
-RMR round=1 path=/dev/qnxres owner=2001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=2002 open=ok
-RMR round=2 path=/dev/qnxres owner=2002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=2003 open=ok
+RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
+RMR round=1 path=/dev/qnxres owner=344083 kill_rc=0 dead=yes gone=yes back=yes back_polls=3 new_owner=352275 open=ok
+RMR round=2 path=/dev/qnxres owner=352275 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=360467 open=ok
+RMR done path=/dev/qnxres rounds=2 result=PASS
+RMR begin path=/dev/qnxres rounds=2 start=adopted owner=380946
+RMR round=1 path=/dev/qnxres owner=380946 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=462868 open=ok
+RMR round=2 path=/dev/qnxres owner=462868 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=479252 open=ok
 RMR done path=/dev/qnxres rounds=2 result=PASS
 RMR begin path=/dev/rmr_never rounds=1 start=fail polls=-1
 RMR done path=/dev/rmr_never rounds=0 result=FAIL
 ```
 
-The last two lines are a negative control: `sleep 30` never registers `/dev/rmr_never`, so the run must fail.
+(From a QNX 8.0 KVM run, `evidence/serial_rmrestart_kvm.log`: the `QNXRES` and `QRT` lines are left out, and the log also holds the timeout server case.)
+
+The last two `RMR` lines are a negative control: `sleep 30` never registers `/dev/rmr_never`, so the run must fail.
 
 On the host, name the path that must pass and the one that must fail:
 
 ```sh
 python3 tools/rmrestart_check.py build/serial.log --need /dev/qnxres --expect-fail /dev/rmr_never
+```
+
+On `evidence/serial_rmrestart_kvm.log` it prints:
+
+```text
+/dev/qnxres: start=launched rounds=3/3 ok
+/dev/qnxres: start=launched rounds=2/2 ok
+/dev/qnxres: start=adopted rounds=2/2 ok
+/dev/rmr_never: start=fail rounds=0/1 failed as expected
+PASS
 ```
 
 To add your driver, put one line in the boot script, such as `/data/rmrestart -n 3 /dev/mydev /data/mydriver`, and add `--need /dev/mydev` to the check. If the system starts the driver at boot, copy its command line from `pidin -F '%A'`.
@@ -552,10 +568,11 @@ The chapter publishes no numbers measured on QNX: no times, delays or counts fro
 
 ### What a failure looks like
 
-`rmrestart_check.py` prints one line per `RMR begin`. If a round is missing, the line names it and the last line is `FAIL` (exit code 1). This is the check run on the made-up `docs/examples/round_missing_example.log` (the example above with round 2 of the adopted case removed):
+`rmrestart_check.py` prints one line per `RMR begin`. If a round is missing, the line names it and the last line is `FAIL` (exit code 1). This is the check run on `evidence/serial_rmrestart_kvm.log` with round 2 of the adopted case deleted by hand (the log is a real run; the deletion is the only change):
 
 ```text
 /dev/qnxres: start=launched rounds=3/3 ok
+/dev/qnxres: start=launched rounds=2/2 ok
 /dev/qnxres: start=adopted rounds=1/2 rounds missing: [2]
 /dev/rmr_never: start=fail rounds=0/1 failed as expected
 FAIL

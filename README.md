@@ -21,7 +21,7 @@ Design basis:
 - `src/qnxres_timeout.c` is a second resource manager with delayed replies, a pulse timer and a client that is killed while it waits.
 - `tools/*.py` read only the serial console log and exit 0 (PASS) or 1 (FAIL; `qnxres_check.py` also exits 2 when the log cannot be read), so a pipeline can gate on them.
 
-Policy on numbers: performance numbers measured by running on QNX (times, delays, counts such as late beats, and comparisons with components that ship with QNX) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing "the results of any performance or functional evaluation of the Software" without written approval from BlackBerry. The hackathon rules ask for the opposite kind of material: the repository "must show that the project genuinely builds for or runs on QNX 8.0", the demonstration video must be "publicly visible on YouTube", and evidence of QNX use may include "a demonstration running on QNX 8.0" (Official Rules, Project Requirements); they also say that "use of the developer tools will be subject to the license agreement related thereto". So `evidence/` keeps serial logs that show our own programs running on QNX 8.0, and this page shows one excerpt from those logs without times, plus a made-up pulse example in `docs/examples/`.
+Policy on numbers: performance numbers measured by running on QNX (times, delays, counts such as late beats, and comparisons with components that ship with QNX) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing "the results of any performance or functional evaluation of the Software" without written approval from BlackBerry. The hackathon rules ask for the opposite kind of material: the repository "must show that the project genuinely builds for or runs on QNX 8.0", the demonstration video must be "publicly visible on YouTube", and evidence of QNX use may include "a demonstration running on QNX 8.0" (Official Rules, Project Requirements); they also say that "use of the developer tools will be subject to the license agreement related thereto". So `evidence/` keeps serial logs that show our own programs running on QNX 8.0, and this page shows one excerpt from those logs without times.
 
 ## From a failed CI run to the timeline
 
@@ -75,15 +75,16 @@ On this log, `python3 tools/rmrestart_triage.py evidence/serial_faults_kvm.log` 
 
 `rmrestart` does the kill and the check inside the guest. A Python script reads the serial console log on the host and exits 0 or 1.
 
-`scripts/demo.sh kvm pulse` runs `rmrestart` with a heartbeat in the same guest. The lines look like this (made-up example, `docs/examples/pulse_example.log`; pids and counts are invented):
+`scripts/demo.sh kvm pulse` runs `rmrestart` with a heartbeat in the same guest. The lines look like this (from a QNX 8.0 KVM run, `evidence/serial_pulse_kvm.log`; the clock times in front of each line and the `QNXRES` attach lines are left out):
 
 ```text
-RMR begin path=/dev/qnxres rounds=2 start=launched polls=1
-RMR round=1 path=/dev/qnxres owner=1001 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1002 open=ok
-RMR round=2 path=/dev/qnxres owner=1002 kill_rc=0 dead=yes gone=yes back=yes back_polls=1 new_owner=1003 open=ok
+RMR begin path=/dev/qnxres rounds=2 start=launched polls=2
+RMR round=1 path=/dev/qnxres owner=315415 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=339991 open=ok
+RMR round=2 path=/dev/qnxres owner=339991 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=364567 open=ok
 RMR done path=/dev/qnxres rounds=2 result=PASS
 QNXMON hb seq=1
 QNXMON hb seq=2
+QNXMON hb seq=3
 ```
 
 A passing round has a new owner pid: the old server was killed and a new process registered `/dev/qnxres`. The `QNXMON hb` lines come from `qnxmon_pulse`, a timer-pulse heartbeat in the same guest; they do not decide the result.
@@ -174,11 +175,12 @@ Waits are polls of 50 ms, up to 200. The output counts polls and prints no timin
 /data/rmrestart -n 1 /dev/rmr_never sleep 30                  # negative control: must FAIL
 ```
 
-A passing run of these cases has lines like the made-up example in `docs/examples/rmrestart_example.log` (one launched case, one adopted case and the negative control; pids and counts are invented). The host check on that example:
+A passing run of these cases is `evidence/serial_rmrestart_kvm.log`, from a QNX 8.0 KVM run (two launched cases, one adopted case and the negative control). The host check on that log:
 
 ```text
-$ python3 tools/rmrestart_check.py docs/examples/rmrestart_example.log --need /dev/qnxres --expect-fail /dev/rmr_never
+$ python3 tools/rmrestart_check.py evidence/serial_rmrestart_kvm.log --need /dev/qnxres --expect-fail /dev/rmr_never
 /dev/qnxres: start=launched rounds=3/3 ok
+/dev/qnxres: start=launched rounds=2/2 ok
 /dev/qnxres: start=adopted rounds=2/2 ok
 /dev/rmr_never: start=fail rounds=0/1 failed as expected
 PASS
@@ -194,30 +196,36 @@ When a round fails, `rmrestart` stops at the first failed step, so every later f
 
 Generated faults. `--mutate GOOD_LOG OUT_DIR` takes a log whose runs pass and writes one log per run, round and class, each with the line `rmrestart` would print when that step fails, plus logs cut off in the middle of a run. `--selftest` checks that `rmrestart_check.py` fails every one of them and that triage names the class that was written in. On `evidence/serial_rmrestart_kvm.log` this gives 54 logs, and all 54 agree. CI runs it in `tests/test_rmrestart_triage.py`.
 
-Faults on QNX. `scripts/demo.sh kvm faults` boots `image/post_start_faults.custom`, which runs `rmrestart` on one working set-up and three broken ones (the driver started twice, a restart command that starts nothing, `rmrestart` running as uid 100 against a root server), each announced by an `RMR fault-case` line, and runs triage with `--match-injected`. The made-up example `docs/examples/faults_example.log` has the same shape:
+Faults on QNX. `scripts/demo.sh kvm faults` boots `image/post_start_faults.custom`, which runs `rmrestart` on one working set-up and three broken ones (the driver started twice, a restart command that starts nothing, `rmrestart` running as uid 100 against a root server), each announced by an `RMR fault-case` line, and runs triage with `--match-injected`. The result, from a KVM run, is `evidence/serial_faults_kvm.log`:
 
 ```text
 RMR fault-case name_not_gone: the boot script starts qnxres twice
-RMR round=1 path=/dev/qnxres owner=2001 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=323603 kill_rc=0 dead=yes gone=no back=no back_polls=-1 new_owner=-1 open=fail
 RMR fault-case not_back: the restart command does not start the server
-RMR round=1 path=/dev/qnxres owner=3001 kill_rc=0 dead=yes gone=yes back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=655378 kill_rc=0 dead=yes gone=yes back=no back_polls=-1 new_owner=-1 open=fail
 RMR fault-case kill_failed: rmrestart runs as uid 100, the server as root
-RMR round=1 path=/dev/qnxres owner=4001 kill_rc=-1 dead=no gone=no back=no back_polls=-1 new_owner=-1 open=fail
+RMR round=1 path=/dev/qnxres owner=696338 kill_rc=-1 dead=no gone=no back=no back_polls=-1 new_owner=-1 open=fail
 ```
 
 ```text
-$ python3 tools/rmrestart_triage.py docs/examples/faults_example.log --match-injected
+$ python3 tools/rmrestart_triage.py evidence/serial_faults_kvm.log --match-injected
 run 1 /dev/qnxres start=launched: ok
-run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 8)
+run 2 /dev/qnxres start=adopted: name_not_gone round 1 (log line 15)
     seen:  PATH still resolved after its owner died
     check: another process also registered PATH, for example a boot script that starts the driver twice
     injected: name_not_gone
-run 3 /dev/qnxres start=adopted: not_back round 1 (log line 12)
-run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 16)
+run 3 /dev/qnxres start=adopted: not_back round 1 (log line 20)
+    seen:  CMD did not register PATH again within the poll limit
+    check: a wrong restart command, a server that exits at start, or a resource the killed process left behind
+    injected: not_back
+run 4 /dev/qnxres start=adopted: kill_failed round 1 (log line 25)
+    seen:  kill(owner, SIGKILL) returned an error
+    check: permissions: the server runs as another user than rmrestart
+    injected: kill_failed
 PASS: every injected fault named, every other run ok
 ```
 
-(The `seen` and `check` lines of runs 3 and 4 are left out here.) `survived_kill` and `same_owner` are covered only by the generated logs.
+`survived_kill` and `same_owner` are covered only by the generated logs.
 
 ## Pointing at the boot-script line: rmrestart_explain.py (local model)
 
