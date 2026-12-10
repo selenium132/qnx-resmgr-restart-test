@@ -355,10 +355,10 @@ Ignore these messages during boot; they do not affect the result:
 
 ### Reading the console log
 
-The lines below are a made-up example of the format (`docs/examples/qnxres_example.log`): it is not output from a QNX run, the counts are invented, and the heartbeat lines are left out. Your run prints its own lines in this order.
+These lines come from a QNX 8.0 KVM run, kept as `evidence/serial_kvm.log`. The heartbeat lines (`QNXRES hb ...`) and the `ps` listing after step 3 are left out. Your run prints its own lines in this order; the `attempts` counts can differ.
 
 ```text
-DEMO_BEGIN
+DEMO_BEGIN uname: QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
 DEMO step1: start the resource manager and read /dev/qnxres from a client
 QNXRES server attached /dev/qnxres
 QNXRES client done
@@ -374,17 +374,17 @@ QNXRES supervise start=ok
 QNXRES round=1 killed kill_rc=0 waitpid_rc=0
 QNXRES round=1 read_after_kill_failed=yes
 QNXRES server attached /dev/qnxres
-QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=1
+QNXRES inject round=1 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
 QNXRES round=1 read_after_restart_1 seq=2
 QNXRES round=1 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=1 last_seq_before=5 first_seq_after=2 state_reset=yes
+QNXRES after_restart round=1 last_seq_before=4 first_seq_after=2 state_reset=yes
 QNXRES round=2 killed kill_rc=0 waitpid_rc=0
 QNXRES round=2 read_after_kill_failed=yes
 QNXRES server attached /dev/qnxres
-QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=1
+QNXRES inject round=2 killed=yes read_failed_after_kill=yes restarted=yes recovered=yes attempts=2
 QNXRES round=2 read_after_restart_1 seq=2
 QNXRES round=2 read_after_restart_2 seq=3 ok=yes
-QNXRES after_restart round=2 last_seq_before=7 first_seq_after=2 state_reset=yes
+QNXRES after_restart round=2 last_seq_before=6 first_seq_after=2 state_reset=yes
 QNXRES supervise done
 DEMO step3: after the supervisor exits, the name is gone and the OS is still up
 ls: /dev/qnxres: No such file or directory
