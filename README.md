@@ -5,7 +5,7 @@ Restart tests for QNX 8.0 resource managers. Kill the process that serves a path
 Try it in three steps (QNX SDP 8.0, QEMU, no hardware; details under Reproduce):
 
 1. `source <SDP 8.0>/qnxsdp-env.sh`
-2. `scripts/demo.sh kvm client`, which builds, boots, kills the server while a client reads, and runs the host check. Exit code 0 is PASS.
+2. `scripts/demo.sh kvm client`, which builds, boots, kills the server while a client reads, and runs the host check. Exit code 0 is PASS. A KVM run of it is kept as `evidence/serial_client_kvm.log`, with the clock times removed.
 3. Compare `build/serial.log` with `docs/kill_to_pass_1209.svg`: kill, the client's read fails, a new process serves the path, the client reads again.
 
 On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test you run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner. A workflow for a self-hosted runner is included but has not run.
@@ -23,7 +23,7 @@ Design basis:
 
 Policy on numbers: performance numbers measured by running on QNX (times, delays, counts such as late beats, and comparisons with components that ship with QNX) are not published here, even when the code being measured is our own. The QNX SDP non-commercial licence (section 4.4(i)) does not allow publishing "the results of any performance or functional evaluation of the Software" without written approval from BlackBerry. The hackathon rules ask for the opposite kind of material: the repository "must show that the project genuinely builds for or runs on QNX 8.0", the demonstration video must be "publicly visible on YouTube", and evidence of QNX use may include "a demonstration running on QNX 8.0" (Official Rules, Project Requirements); they also say that "use of the developer tools will be subject to the license agreement related thereto". So `evidence/` keeps serial logs that show our own programs running on QNX 8.0, and this page shows one excerpt from those logs without times.
 
-## From a failed CI run to the timeline
+## From a failed run to the timeline
 
 1. The pipeline runs `scripts/demo.sh kvm rmrestart` on QEMU and saves the serial console log.
 2. `python3 tools/rmrestart_check.py <log> --need /dev/qnxres --expect-fail /dev/rmr_never` prints `FAIL` and names the round and the field that failed, such as `round 2: gone failed`. The exit code is 1, so the pipeline stops on that commit.
@@ -267,9 +267,9 @@ src/qnxmon_pulse.c                heartbeat driven by a timer pulse (ChannelCrea
 src/qnxtick.c                     periodic task on a timer pulse at a chosen priority; counts late beats
 image/post_start*.custom          boot scripts for the demos
 scripts/                          build.sh, run_qemu.sh, demo.sh
-tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py; rmrestart_triage.py (fault classes, generated faults); rmrestart_explain.py and local_llm.py (boot-script line from a local model)
+tools/                            host checks: rmrestart_check.py, qnxres_check.py, qnxres_timeout_check.py, qnxres_client_check.py; rmrestart_triage.py (fault classes, generated faults); rmrestart_explain.py and local_llm.py (boot-script line from a local model)
 tests/                            checker and triage tests (3 real logs, 11 edited copies, 2 constructed qnxtick logs); eval_explain.py and results/
-evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM), 2026-12-07 (faults KVM)
+evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM), 2026-12-07 (faults KVM), 2026-12-08 (client KVM, clock times removed)
 docs/codelab.md                   tutorial
 docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
 docs/architecture_1206.svg        host, QEMU and the QNX guest

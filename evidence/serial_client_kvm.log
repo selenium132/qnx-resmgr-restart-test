@@ -1,0 +1,56 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsevmgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Mounting file systems
+---> Starting Networking
+---> Starting sshd
+/usr/libexec/sshd-auth does not exist or is not executable
+---> Starting misc
+QCL_BEGIN
+QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+QRT timer code=0
+QNXRES timeout attached /dev/qnxres
+QRT pulse ticks=1 waiting=0
+QRT pulse ticks=2 waiting=0
+/dev/qnxres
+QCL attempt=1 start
+QRT pulse ticks=3 waiting=1
+QCL phase=client_reading
+RMR begin path=/dev/qnxres rounds=1 start=adopted owner=290834
+QCL attempt=1 read=fail err=[dd: /dev/qnxres: read error: No such process
+0+0 records in
+0+0 records out
+0 bytes (0 B) copied]
+QRT timer code=0
+QNXRES timeout attached /dev/qnxres
+RMR round=1 path=/dev/qnxres owner=290834 kill_rc=0 dead=yes gone=yes back=yes back_polls=2 new_owner=442386 open=ok
+RMR done path=/dev/qnxres rounds=1 result=PASS
+QCL phase=supervisor_done rc=0
+QRT pulse ticks=1 waiting=0
+QCL attempt=2 start
+QRT pulse ticks=2 waiting=1
+QCL phase=wake_client
+QCL wake write rc=0
+QCL attempt=2 read=ok got=[QNXRES tick seq=1]
+QCL attempt=3 start
+QRT pulse ticks=3 waiting=1
+QRT pulse ticks=4 waiting=1
+QCL stop write rc=0
+QCL attempt=3 read=ok got=[QNXRES tick seq=2]
+QCL client stopped attempts=3
+QRT pulse ticks=5 waiting=0
+QRT pulse ticks=6 waiting=0
+QCL phase=end
+QCL_END
+
+# 

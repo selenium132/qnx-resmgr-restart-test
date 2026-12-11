@@ -355,7 +355,7 @@ Ignore these messages during boot; they do not affect the result:
 
 ### Reading the console log
 
-These lines come from a QNX 8.0 KVM run, kept as `evidence/serial_kvm.log`. The heartbeat lines (`QNXRES hb ...`) and the `ps` listing after step 3 are left out. Your run prints its own lines in this order; the `attempts` counts can differ.
+These lines come from a QNX 8.0 KVM run, kept as `evidence/serial_kvm.log`. The heartbeat lines (`QNXRES hb ...`) and the process list after step 3 are left out. Your run prints its own lines in this order; the `attempts` counts can differ.
 
 ```text
 DEMO_BEGIN uname: QNX qnxdemo 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
@@ -391,7 +391,7 @@ ls: /dev/qnxres: No such file or directory
 DEMO_END
 ```
 
-1. In `step1`, confirm that `/dev/qnxres` attaches and `seq` advances, and that every `seektest` line shows `read=0`.
+1. In `step1`, confirm that `/dev/qnxres` attaches, that the client finishes, and that every `seektest` line shows `read=0`.
 2. Check both rounds in `step2` for `kill_rc=0`, `waitpid_rc=0`, and `read_after_kill_failed=yes`. Once the server reattaches, verify `restarted=yes`, `recovered=yes`, and `state_reset=yes` as `seq` resets.
 3. Look at `step3` after the last kill: `ls /dev/qnxres` prints `No such file or directory`, and the boot script goes on to list the processes, so the OS is still up.
 
@@ -432,12 +432,14 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 scripts/demo.sh tcg timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
-`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The program prints lines of this form (fixed text from `qnxres_timeout.c` and the boot script):
+`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. These lines are from a QNX 8.0 KVM run (`evidence/serial_timeout_kvm.log`, the pulse lines left out):
 
 ```text
 QRT blocked: three readers waiting
+QRT killed reader2 rc=0
 QRT tick1 rc=0
 QRT reader1 got: [QNXRES tick seq=1]
+QRT reader3 exit=1 got: []
 ```
 
 The timer is a pulse: `pulse_attach` with `MSG_FLAG_ALLOC_PULSE`, then `timer_create` with `SIGEV_PULSE_INIT` using the code that `pulse_attach` returned. Each pulse prints a `QRT pulse` line. An earlier build passed a fixed code instead of the returned one, and no pulse reached the handler.
@@ -530,7 +532,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 
 | Fault or load | Command | What the log shows | What to check |
 |---|---|---|---|
-| 3 clients wait on one `read` (load) | `scripts/demo.sh kvm timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3, one per reader |
+| 3 clients wait on one `read` (load) | `scripts/demo.sh tcg timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3, one per reader |
 | 1 waiting client killed with `kill -9` | same run | `QRT killed reader2 rc=0`, then `QRT reader2 got: []` | `waiting` falls from 3 to 2 and stays 2 |
 | One `tick` while 2 clients wait | same run | `QRT reader1 got: [QNXRES tick seq=1]` | 1 reader served, `reader3 exit=1 got: []` |
 | Timer code passed wrong | earlier build, fixed code | no pulse arrives | no `QRT pulse ticks` lines; with the fixed code, one per pulse |
@@ -564,7 +566,7 @@ If a count differs, read the lines around it before changing code.
 
 ### Not measured
 
-The chapter publishes no numbers measured on QNX: no times, delays or counts from a run, and no logs from one. The QNX SDP 8.0 non-commercial license (section 4.4(i)) does not allow publishing the results of a performance or functional evaluation of the software without approval, and QEMU would not describe QNX on hardware anyway.
+The chapter publishes no numbers measured on QNX: no times or delays from a run. The QNX SDP 8.0 non-commercial license (section 4.4(i)) does not allow publishing the results of a performance or functional evaluation of the software without approval, and QEMU would not describe QNX on hardware anyway.
 
 ### What a failure looks like
 
