@@ -432,7 +432,7 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 scripts/demo.sh tcg timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
-`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. These lines are from a QNX 8.0 KVM run (`evidence/serial_timeout_kvm.log`, the pulse lines left out):
+`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The lines below are from a run with `kvm` in place of `tcg` (`scripts/demo.sh kvm timeout`; log `evidence/serial_timeout_kvm.log`, the pulse lines left out):
 
 ```text
 QRT blocked: three readers waiting
