@@ -6,7 +6,7 @@ Try it in three steps (QNX SDP 8.0, QEMU, no hardware; details under Reproduce):
 
 1. `source <SDP 8.0>/qnxsdp-env.sh`
 2. `scripts/demo.sh kvm client`, which builds, boots, kills the server while a client reads, and runs the host check. Exit code 0 is PASS. A KVM run of it is kept as `evidence/serial_client_kvm.log`, with the clock times removed.
-3. Compare `build/serial.log` with `docs/kill_to_pass_1209.svg`: kill, the client's read fails, a new process serves the path, the client reads again.
+3. Compare `build/serial.log` with `docs/kill_to_pass.svg`: kill, the client's read fails, a new process serves the path, the client reads again.
 
 On QNX, drivers and services are user processes called resource managers. Each one owns path names such as `/dev/ser1`. Because the kernel does not run drivers, a crashed one can be started again while the rest of the system keeps running. A team that ships a QNX driver or service needs to know that this restart works after every change, and checking it by hand on a board does not scale. This repository makes it a test you run on QEMU with no target hardware: the host gets pass or fail on whether the path came back with a new owner. A workflow for a self-hosted runner is included but has not run.
 
@@ -28,7 +28,7 @@ Policy on numbers: performance numbers measured by running on QNX (times, delays
 1. The pipeline runs `scripts/demo.sh kvm rmrestart` on QEMU and saves the serial console log.
 2. `python3 tools/rmrestart_check.py <log> --need /dev/qnxres --expect-fail /dev/rmr_never` prints `FAIL` and names the round and the field that failed, such as `round 2: gone failed`. The exit code is 1, so the pipeline stops on that commit.
 3. `python3 tools/rmrestart_triage.py <log> --expect-fail /dev/rmr_never` names the first step that failed, such as `name_not_gone round 2`, with the log line and where to look (see "Naming the fault" below).
-4. Open `docs/timeline_1206.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture_v2.png` and `docs/architecture_1206.svg` show which part runs on the host, in QEMU and in the guest.
+4. Open `docs/timeline.html` next to the log. It lists the steps in the order the log shows them (kill, path gone, restart, path back under a new owner), so the failed line can be placed in that order. `docs/architecture.png` and `docs/host_qemu_guest.svg` show which part runs on the host, in QEMU and in the guest.
 
 `.github/workflows/qemu-selfhosted.yml` holds steps 1 to 3 for a self-hosted runner with QNX SDP 8.0 and keeps the serial log as an artifact. It is started by hand, and it has not run, because this repository has no such runner. `.github/workflows/host-checks.yml` runs the host-only checks on every push: the C sources with `-Wall -Wextra -Werror` (syntax only, against declarations in `tests/stubs/` because the QNX headers are not on the runner), the unit tests, and the format check of the real serial logs in `evidence/`.
 
@@ -271,11 +271,11 @@ tools/                            host checks: rmrestart_check.py, qnxres_check.
 tests/                            checker and triage tests (3 real logs, 11 edited copies, 2 constructed qnxtick logs); eval_explain.py and results/
 evidence/                         serial logs: 2026-11-26 (qnxres), 2026-11-29 (timeout), 2026-12-01 (rmrestart KVM and timeout TCG), 2026-12-03 (pulse KVM), 2026-12-07 (faults KVM), 2026-12-08 (client KVM, clock times removed)
 docs/codelab.md                   tutorial
-docs/timeline_1206.html          order of events: kill, restart, recovery (from evidence/ logs)
-docs/architecture_1206.svg        host, QEMU and the QNX guest
-docs/kill_to_pass_1209.svg        kill, restart, client PASS in log order (from the client demo log)
-docs/architecture_v2.png          one-picture overview: kill, read fails, new server, read again
-docs/kill_replay_v1.mp4           69 s silent replay of the client demo log, ending with the host check PASS
+docs/timeline.html                order of events: kill, restart, recovery (from evidence/ logs)
+docs/host_qemu_guest.svg          host, QEMU and the QNX guest
+docs/kill_to_pass.svg             kill, restart, client PASS in log order (from the client demo log)
+docs/architecture.png             one-picture overview: kill, read fails, new server, read again
+docs/kill_replay.mp4              69 s silent replay of the client demo log, ending with the host check PASS
 ```
 
 Toolchain: QNX SDP 8.0, `qcc -Vgcc_ntox86_64 -Wall -Wextra` (0 warnings for all five programs, 2026-12-07), `mkqnximage --type=qemu --arch=x86_64`. The guest reports `QNX qnxdemo 8.0.0 ... x86pc x86_64` from `uname -a`.

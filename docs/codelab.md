@@ -539,7 +539,6 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 | Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
 | Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
 | Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS` and `QNXMON hb seq=1..3` | 2 rounds (`-n 2`) and 3 heartbeats (`BEATS` is 3) |
-| A periodic task during restarts | `scripts/demo.sh kvm tick` | `QNXTICK done beats=1000 late=N` after each phase | 4 runs; `rmrestart_check.py --tick` lists `late` per run (counts not published, see the README) |
 
 ### How to read the rows
 
