@@ -429,10 +429,10 @@ scripts/demo.sh kvm     # build + boot + check in one command (demo "restart")
 `src/qnxres_timeout.c` is a second resource manager. A `read` is not answered at once: the handler queues the client and returns `_RESMGR_NOREPLY`. `write("tick")` replies to the oldest queued client only.
 
 ```sh
-scripts/demo.sh tcg timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
+scripts/demo.sh kvm timeout   # builds all five programs, boots the timeout image, runs tools/qnxres_timeout_check.py
 ```
 
-`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The lines below are from a run with `kvm` in place of `tcg` (`scripts/demo.sh kvm timeout`; log `evidence/serial_timeout_kvm.log`, the pulse lines left out):
+`image/post_start_timeout.custom` starts three `cat /dev/qnxres` readers one second apart, then runs `echo tick > /dev/qnxres` once. The lines below are from `evidence/serial_timeout_kvm.log`, a run of this command (the pulse lines left out):
 
 ```text
 QRT blocked: three readers waiting
@@ -532,10 +532,9 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 
 | Fault or load | Command | What the log shows | What to check |
 |---|---|---|---|
-| 3 clients wait on one `read` (load) | `scripts/demo.sh tcg timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3, one per reader |
+| 3 clients wait on one `read` (load) | `scripts/demo.sh kvm timeout` | `QRT blocked: three readers waiting` | `waiting` rises to 3, one per reader |
 | 1 waiting client killed with `kill -9` | same run | `QRT killed reader2 rc=0`, then `QRT reader2 got: []` | `waiting` falls from 3 to 2 and stays 2 |
 | One `tick` while 2 clients wait | same run | `QRT reader1 got: [QNXRES tick seq=1]` | 1 reader served, `reader3 exit=1 got: []` |
-| Timer code passed wrong | earlier build, fixed code | no pulse arrives | no `QRT pulse ticks` lines; with the fixed code, one per pulse |
 | Server killed with `SIGKILL` | `scripts/demo.sh kvm rmrestart` | `RMR round=N ... dead=yes gone=yes back=yes` | 3 cases, 3+2+2 rounds, a new pid in each round, 3 `result=PASS` |
 | Path no server will ever register | same run | `RMR done path=/dev/rmr_never rounds=0 result=FAIL` | 0 rounds (the control must fail) |
 | Restart, then a heartbeat in the same guest | `scripts/demo.sh kvm pulse` | `RMR ... result=PASS` and `QNXMON hb seq=1..3` | 2 rounds (`-n 2`) and 3 heartbeats (`BEATS` is 3) |
@@ -553,7 +552,7 @@ This chapter puts the three runs from sections 5 to 7 side by side. Each row is 
 ### Run it and compare
 
 ```sh
-scripts/demo.sh tcg timeout
+scripts/demo.sh kvm timeout
 grep -c 'QRT pulse ticks' build/serial.log           # one line per timer pulse, more than 0
 grep 'QRT reader' build/serial.log                   # reader1 got seq=1, reader2 and reader3 got []
 scripts/demo.sh kvm rmrestart
